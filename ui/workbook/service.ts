@@ -19,12 +19,14 @@ import * as signatures from "./signatures.ts";
 import type { Block, BlockAttrs } from "./types/format.ts";
 import type { Resolved } from "./types/disk.ts";
 import type { ActivePhase, RunEvent, RunPhase } from "./types/run-machine.ts";
+import type { Question, RunPrompts } from "tranquil-automations/types/run-prompts.ts";
 import type {
   BlockModel,
   Disposable,
   EntryModel,
   FileModel,
   Grants,
+  NoticeModel,
   OutputModel,
   OutputState,
   RunModel,
@@ -38,6 +40,8 @@ import type {
 } from "./types/service.ts";
 
 const DEBOUNCE_MS = 75;
+// How many of a run's notices its card keeps: the newest. The run's output holds them all.
+const MAX_NOTICES = 20;
 const CUT_NOTE = "\n… (cut at 64 KB)";
 const RESULT_MARK = "Result:\n";
 const TONES: Readonly<Partial<Record<OutputState, OutputModel["tone"]>>> = {
@@ -100,6 +104,13 @@ function splitResult(block: Block): { text: string; result?: unknown; hasResult:
   }
 }
 
+/** What a step's run is asking and has told the person, for its card to show while it runs. */
+interface LiveRun {
+  /** The questions waiting for an answer, by number. `settle` answers one and takes it down. */
+  questions: Map<number, { question: Question; settle(yes: boolean): void }>;
+  notices: NoticeModel[];
+}
+
 /** A step's script, read: where it is, its text and its hash, or why it can't run. */
 type StepScript = { refused: string; abs?: string } | {
   refused?: undefined;
@@ -122,6 +133,53 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
   const runKey = (filePath: string, id: string) => `${filePath}\n${id}`;
   const phaseOf = (k: string): RunPhase => phases.get(k) ?? "idle";
   const redraw = (filePath: string) => redraws.get(filePath)?.forEach((fn) => fn());
+
+  // Each step's run as its card shows it beyond its phase, by workbook and step id, from Run to
+  // the run's output. And a count of the questions asked, so each has its own number.
+  const live = new Map<string, LiveRun>();
+  let asked = 0;
+
+  /**
+   * How a step's run asks the person a question and tells them things: in the step's card
+   * (lib/run-prompts.js has the toasts every other run uses). A question nobody can see a card
+   * for is answered no: one asked with no view open on the workbook, or after the run is over.
+   */
+  function cardPrompts(filePath: string, k: string): RunPrompts {
+    return {
+      ask(question) {
+        const run = live.get(k);
+        if (!run || !redraws.get(filePath)?.size) return { answer: Promise.resolve(false), close() {} };
+        const number = ++asked;
+        let resolve: (yes: boolean) => void = () => {};
+        const answer = new Promise<boolean>((r) => (resolve = r));
+        const settle = (yes: boolean) => {
+          if (!run.questions.delete(number)) return; // answered already
+          resolve(yes);
+          redraw(filePath);
+        };
+        run.questions.set(number, { question, settle });
+        redraw(filePath);
+        // A question nobody sees counts as a no when its time runs out.
+        deps.showWorkbook(filePath);
+        return { answer, close: () => settle(false) };
+      },
+      notify(level, message) {
+        const run = live.get(k);
+        if (!run) return;
+        run.notices.push({ level, message });
+        if (run.notices.length > MAX_NOTICES) run.notices.shift();
+        redraw(filePath);
+      },
+      // The output under the step says both.
+      refused() {},
+      failed() {},
+    };
+  }
+
+  /** Answers no to every question a run is still asking: the run is over, or nobody can see its card. */
+  function closeQuestions(run: LiveRun): void {
+    for (const { settle } of [...run.questions.values()]) settle(false);
+  }
 
   /** Moves a step's run on by `event`, and redraws. `runStep` sends only events the table allows. */
   function advance(filePath: string, k: string, event: RunEvent): void {
@@ -210,7 +268,15 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
     outputs: Map<string, Block>,
     watch: Set<string>,
   ): RunModel {
-    const run = { kind: "run" as const, key: `run:${block.id}`, id: block.id, path: block.path || null };
+    const now = block.id === undefined ? undefined : live.get(runKey(filePath, block.id));
+    const run = {
+      kind: "run" as const,
+      key: `run:${block.id}`,
+      id: block.id,
+      path: block.path || null,
+      prompts: Array.from(now?.questions ?? [], ([number, { question }]) => ({ number, ...question })),
+      notices: now ? [...now.notices] : [],
+    };
     const read = stepScript(filePath, block);
     if (read.abs) watch.add(read.abs);
     if (read.refused !== undefined) return { ...run, state: { kind: "refused", reason: read.refused } };
@@ -402,6 +468,10 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
       watchers.clear();
       redraws.get(filePath)?.delete(later);
       for (const s of subscriptions) s.dispose();
+      // The last view of this workbook closed: nobody can answer what its steps are asking.
+      if (!redraws.get(filePath)?.size) {
+        for (const [k, run] of live) if (k.startsWith(`${filePath}\n`)) closeQuestions(run);
+      }
     };
   }
 
@@ -497,6 +567,7 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
     if (pages?.blocked) return;
     const tab = pages ? deps.tabs.rightTab(filePath)?.target : undefined;
 
+    live.set(k, { questions: new Map(), notices: [] });
     advance(filePath, k, "run");
     const trigger = deps.workbookTrigger(filePath);
     const startedAt = Date.now();
@@ -513,7 +584,7 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
     let record: RunRecord | null = null;
     let failure: string | null = null;
     try {
-      runId = await runManager.run({ scriptPath: script.abs, trigger, tab });
+      runId = await runManager.run({ scriptPath: script.abs, trigger, tab, prompts: cardPrompts(filePath, k) });
     } catch (e) {
       failure = messageOf(e);
     } finally {
@@ -548,8 +619,17 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
         (now) => format.setOutput(now, stepId, signedBlock("output", stepId, attrs, body)),
       );
     } finally {
+      // The card's questions and notices go with the run: the output holds what it told.
+      const run = live.get(k);
+      live.delete(k);
+      if (run) closeQuestions(run);
       advance(filePath, k, written ? "written" : "writeFailed");
     }
+  }
+
+  /** Answers question `number` of a step's run, if it is still being asked. */
+  function answerPrompt(filePath: string, stepId: string, number: number, yes: boolean): void {
+    live.get(runKey(filePath, stepId))?.questions.get(number)?.settle(yes);
   }
 
   /** Ticks or unticks task `index`, unless it changed since the person saw it. */
@@ -578,5 +658,5 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
     }
   }
 
-  return { watchWorkbook, runStep, openPage, toggleTask, sendMessage, openLink };
+  return { watchWorkbook, runStep, openPage, answerPrompt, toggleTask, sendMessage, openLink };
 }

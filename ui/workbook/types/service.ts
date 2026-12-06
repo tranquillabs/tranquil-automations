@@ -3,6 +3,7 @@
 // typed against just the parts it uses and can be tested with stand-ins.
 import type { ActivePhase } from "./run-machine.ts";
 import type { RunState } from "tranquil-automations/types/run-manager.ts";
+import type { NoticeLevel, Question, RunPrompts } from "tranquil-automations/types/run-prompts.ts";
 import type { WorkbookTab } from "tranquil-automations/types/run-tab.ts";
 import type { TriggerString } from "tranquil-automations/types/triggers.ts";
 
@@ -67,7 +68,7 @@ export interface RunRecord {
 /** The run manager (lib/run-manager.js), as far as the service uses it. */
 export interface RunManagerLike {
   /** The new run's id, or null when it was refused (its record arrives through onDidStartRun first). */
-  run(options: { scriptPath: string; trigger: string; tab?: WorkbookTab }): Promise<string | null>;
+  run(options: { scriptPath: string; trigger: string; tab?: WorkbookTab; prompts?: RunPrompts }): Promise<string | null>;
   whenDone(runId: string): Promise<RunRecord>;
   onDidStartRun(fn: (record: RunRecord) => void): Disposable;
 }
@@ -121,6 +122,8 @@ export interface ServiceDeps {
   /** A workbook step's run trigger (lib/triggers.js), from the workbook's path. */
   workbookTrigger(path: string): TriggerString;
   tabs: WorkbookTabs;
+  /** Brings the workbook's tab to the front of its pane, without moving focus (lib/workbook-tabs.js). */
+  showWorkbook(filePath: string): void;
 }
 
 // --- Models: what the view draws, plain data ---------------------------------------------------
@@ -158,12 +161,31 @@ export type StepState =
   | { kind: "new" | "current" | "changed"; script: ScriptModel }
   | { kind: "running"; phase: ActivePhase; script: ScriptModel };
 
+/** A question a step's run is asking the person: the permissions prompt, or a script's ui.confirm. */
+export interface PromptModel extends Question {
+  /** Which question this is, so an answer reaches the one the person saw. */
+  number: number;
+}
+
+/** Something a step's run told the person: a script's ui.notify. */
+export interface NoticeModel {
+  level: NoticeLevel;
+  message: string;
+}
+
+/**
+ * A step's run card. `prompts` and `notices` are its run's, while it runs; they sit beside
+ * `state`, not in it, so a step that can no longer run (its script was deleted mid-run) still
+ * shows the question it is waiting on.
+ */
 export interface RunModel {
   kind: "run";
   key: string;
   id: string | undefined;
   path: string | null;
   state: StepState;
+  prompts: PromptModel[];
+  notices: NoticeModel[];
 }
 
 export interface FileModel {
@@ -230,6 +252,8 @@ export interface WorkbookService {
   runStep(filePath: string, stepId: string): Promise<void>;
   /** Opens the page of a step's `index`-th open button to the workbook's right. */
   openPage(filePath: string, stepId: string, index: number): void;
+  /** Answers question `number` of a step's run, if it is still the one being asked. */
+  answerPrompt(filePath: string, stepId: string, number: number, yes: boolean): void;
   toggleTask(filePath: string, index: number, wasChecked: boolean): void;
   sendMessage(filePath: string, text: string, stepId?: string | null): boolean;
   openLink(filePath: string, href: string): void;

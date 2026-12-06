@@ -19815,9 +19815,11 @@ var root_2$1 = /* @__PURE__ */ from_html(`<button type="button" class="btn btn-s
 var root_3$1 = /* @__PURE__ */ from_html(`<div class="mt-2 flex flex-wrap items-center gap-2"></div>`);
 var root_4$1 = /* @__PURE__ */ from_html(`<p class="text-surface-700-300 mt-1 text-sm"> </p>`);
 var root_5$1 = /* @__PURE__ */ from_html(`<!> <!>`, 1);
-var root_6$1 = /* @__PURE__ */ from_html(`<p class="mt-2"> </p>`);
-var root_7 = /* @__PURE__ */ from_html(`<details class="mt-2"><summary class="text-surface-700-300 cursor-pointer">source</summary> <pre><code> </code></pre></details>`);
-var root_8 = /* @__PURE__ */ from_html(`<div><div class="flex flex-wrap items-center gap-2"><span class="font-mono text-sm"> </span> <!></div> <!> <!></div>`);
+var root_6$1 = /* @__PURE__ */ from_html(`<div class="card preset-tonal-warning mt-2 p-3"><p class="font-semibold"> </p> <p class="mt-1 whitespace-pre-wrap"> </p> <div class="mt-2 flex gap-2"><button type="button" class="btn btn-sm preset-filled-primary-500"> </button> <button type="button" class="btn btn-sm preset-tonal-surface"> </button></div></div>`);
+var root_7 = /* @__PURE__ */ from_html(`<p> </p>`);
+var root_8 = /* @__PURE__ */ from_html(`<p class="mt-2"> </p>`);
+var root_9 = /* @__PURE__ */ from_html(`<details class="mt-2"><summary class="text-surface-700-300 cursor-pointer">source</summary> <pre><code> </code></pre></details>`);
+var root_10 = /* @__PURE__ */ from_html(`<div><div class="flex flex-wrap items-center gap-2"><span class="font-mono text-sm"> </span> <!></div> <!> <!> <!> <!></div>`);
 function RunCard($$anchor, $$props) {
 	push$1($$props, true);
 	const state = /* @__PURE__ */ user_derived(() => $$props.run.state);
@@ -19830,7 +19832,13 @@ function RunCard($$anchor, $$props) {
 		running: "Running…",
 		writing: "Running…"
 	};
-	var div = root_8();
+	const NOTICE_TONES = {
+		info: "text-surface-700-300",
+		success: "text-success-700-300",
+		warning: "text-warning-700-300",
+		error: "text-error-700-300"
+	};
+	var div = root_10();
 	var div_1 = child(div);
 	var span = child(div_1);
 	var text = only_child(span, true);
@@ -19901,26 +19909,62 @@ function RunCard($$anchor, $$props) {
 		if (get(pages)) $$render(consequent_4);
 	});
 	var node_5 = sibling(node_2, 2);
-	var consequent_5 = ($$anchor) => {
-		var p_1 = root_6$1();
+	each(node_5, 17, () => $$props.run.prompts, (prompt) => prompt.number, ($$anchor, prompt) => {
+		var div_3 = root_6$1();
+		var p_1 = child(div_3);
 		var text_5 = only_child(p_1, true);
-		template_effect(() => set_text(text_5, get(state).reason));
-		append($$anchor, p_1);
+		var p_2 = sibling(p_1, 2);
+		var text_6 = only_child(p_2, true);
+		var div_4 = sibling(p_2, 2);
+		var button_3 = child(div_4);
+		var text_7 = only_child(button_3, true);
+		var button_4 = sibling(button_3, 2);
+		var text_8 = only_child(button_4, true);
+		reset(div_4);
+		reset(div_3);
+		template_effect(() => {
+			set_attribute(div_3, "data-prompt", get(prompt).number);
+			set_text(text_5, get(prompt).title);
+			set_text(text_6, get(prompt).detail);
+			set_text(text_7, get(prompt).yes);
+			set_text(text_8, get(prompt).no);
+		});
+		delegated("click", button_3, () => $$props.onAnswer($$props.run.id, get(prompt).number, true));
+		delegated("click", button_4, () => $$props.onAnswer($$props.run.id, get(prompt).number, false));
+		append($$anchor, div_3);
+	});
+	var node_6 = sibling(node_5, 2);
+	each(node_6, 17, () => $$props.run.notices, index$1, ($$anchor, notice) => {
+		var p_3 = root_7();
+		var text_9 = only_child(p_3, true);
+		template_effect(() => {
+			set_class(p_3, 1, `mt-1 text-sm whitespace-pre-wrap ${NOTICE_TONES[get(notice).level] ?? ""}`);
+			set_attribute(p_3, "data-notice", get(notice).level);
+			set_text(text_9, get(notice).message);
+		});
+		append($$anchor, p_3);
+	});
+	var node_7 = sibling(node_6, 2);
+	var consequent_5 = ($$anchor) => {
+		var p_4 = root_8();
+		var text_10 = only_child(p_4, true);
+		template_effect(() => set_text(text_10, get(state).reason));
+		append($$anchor, p_4);
 	};
 	var alternate = ($$anchor) => {
-		var details = root_7();
+		var details = root_9();
 		var pre = sibling(child(details), 2);
-		var text_6 = only_child(child(pre), true);
+		var text_11 = only_child(child(pre), true);
 		reset(pre);
 		reset(details);
 		template_effect(($0) => {
 			details.open = $0;
-			set_text(text_6, get(state).script.source);
+			set_text(text_11, get(state).script.source);
 		}, [() => $$props.isOpen(get(sourceKey), get(state).kind === "new" || get(state).kind === "changed")]);
 		event("toggle", details, (e) => $$props.setOpen(get(sourceKey), e.currentTarget.open));
 		append($$anchor, details);
 	};
-	if_block(node_5, ($$render) => {
+	if_block(node_7, ($$render) => {
 		if (get(state).kind === "refused") $$render(consequent_5);
 		else $$render(alternate, -1);
 	});
@@ -19980,6 +20024,9 @@ function Block($$anchor, $$props) {
 				},
 				get onOpenPage() {
 					return wb.onOpenPage;
+				},
+				get onAnswer() {
+					return wb.onAnswer;
 				},
 				get onAsk() {
 					return wb.onAsk;
@@ -20057,6 +20104,7 @@ function Workbook($$anchor, $$props) {
 	let askStep = /* @__PURE__ */ state(null);
 	let scroller;
 	let drawn = false;
+	const broughtUp = /* @__PURE__ */ new Set();
 	const sendKeys = /Mac/.test(navigator.platform) ? "⌘↩" : "Ctrl+Enter";
 	const isOpen = (key, byDefault) => opened.has(key) ? opened.get(key) : byDefault;
 	const setOpen = (key, open) => opened.set(key, open);
@@ -20074,6 +20122,7 @@ function Workbook($$anchor, $$props) {
 		onLink,
 		onRun: (id) => $$props.service.runStep($$props.filePath, id),
 		onOpenPage: (id, index) => $$props.service.openPage($$props.filePath, id, index),
+		onAnswer: (id, number, yes) => $$props.service.answerPrompt($$props.filePath, id, number, yes),
 		onAsk: ask
 	});
 	user_effect(() => $$props.service.watchWorkbook($$props.filePath, (next) => {
@@ -20081,6 +20130,11 @@ function Workbook($$anchor, $$props) {
 		const top = drawn ? scroller.scrollTop : scrollTop();
 		flushSync(() => set(model, next));
 		scroller.scrollTop = atBottom ? scroller.scrollHeight : top;
+		for (const asking of scroller.querySelectorAll("[data-prompt]")) {
+			if (broughtUp.has(asking.dataset.prompt)) continue;
+			broughtUp.add(asking.dataset.prompt);
+			asking.scrollIntoView({ block: "nearest" });
+		}
 		drawn = true;
 		$$props.setTitle(next.title);
 	}));
@@ -20720,6 +20774,7 @@ function verify(key, block) {
 }
 // workbook/service.ts
 var DEBOUNCE_MS = 75;
+var MAX_NOTICES = 20;
 var CUT_NOTE = "\n… (cut at 64 KB)";
 var RESULT_MARK = "Result:\n";
 var TONES = {
@@ -20798,6 +20853,58 @@ function createWorkbookService(deps) {
 	const runKey = (filePath, id) => `${filePath}\n${id}`;
 	const phaseOf = (k) => phases.get(k) ?? "idle";
 	const redraw = (filePath) => redraws.get(filePath)?.forEach((fn) => fn());
+	const live = /* @__PURE__ */ new Map();
+	let asked = 0;
+	/**
+	* How a step's run asks the person a question and tells them things: in the step's card
+	* (lib/run-prompts.js has the toasts every other run uses). A question nobody can see a card
+	* for is answered no: one asked with no view open on the workbook, or after the run is over.
+	*/
+	function cardPrompts(filePath, k) {
+		return {
+			ask(question) {
+				const run = live.get(k);
+				if (!run || !redraws.get(filePath)?.size) return {
+					answer: Promise.resolve(false),
+					close() {}
+				};
+				const number = ++asked;
+				let resolve = () => {};
+				const answer = new Promise((r) => resolve = r);
+				const settle = (yes) => {
+					if (!run.questions.delete(number)) return;
+					resolve(yes);
+					redraw(filePath);
+				};
+				run.questions.set(number, {
+					question,
+					settle
+				});
+				redraw(filePath);
+				deps.showWorkbook(filePath);
+				return {
+					answer,
+					close: () => settle(false)
+				};
+			},
+			notify(level, message) {
+				const run = live.get(k);
+				if (!run) return;
+				run.notices.push({
+					level,
+					message
+				});
+				if (run.notices.length > MAX_NOTICES) run.notices.shift();
+				redraw(filePath);
+			},
+			refused() {},
+			failed() {}
+		};
+	}
+	/** Answers no to every question a run is still asking: the run is over, or nobody can see its card. */
+	function closeQuestions(run) {
+		for (const { settle } of [...run.questions.values()]) settle(false);
+	}
 	/** Moves a step's run on by `event`, and redraws. `runStep` sends only events the table allows. */
 	function advance(filePath, k, event) {
 		const from = phaseOf(k);
@@ -20879,11 +20986,17 @@ function createWorkbookService(deps) {
 		};
 	}
 	function runModel(filePath, block, outputs, watch) {
+		const now = block.id === void 0 ? void 0 : live.get(runKey(filePath, block.id));
 		const run = {
 			kind: "run",
 			key: `run:${block.id}`,
 			id: block.id,
-			path: block.path || null
+			path: block.path || null,
+			prompts: Array.from(now?.questions ?? [], ([number, { question }]) => ({
+				number,
+				...question
+			})),
+			notices: now ? [...now.notices] : []
 		};
 		const read = stepScript(filePath, block);
 		if (read.abs) watch.add(read.abs);
@@ -21098,6 +21211,9 @@ function createWorkbookService(deps) {
 			watchers.clear();
 			redraws.get(filePath)?.delete(later);
 			for (const s of subscriptions) s.dispose();
+			if (!redraws.get(filePath)?.size) {
+				for (const [k, run] of live) if (k.startsWith(`${filePath}\n`)) closeQuestions(run);
+			}
 		};
 	}
 	/** Writes an edit to the workbook, or says why it can't. Returns whether it was written. */
@@ -21177,6 +21293,10 @@ function createWorkbookService(deps) {
 		const pages = pagesNow(filePath, block, script.text);
 		if (pages?.blocked) return;
 		const tab = pages ? deps.tabs.rightTab(filePath)?.target : void 0;
+		live.set(k, {
+			questions: /* @__PURE__ */ new Map(),
+			notices: []
+		});
 		advance(filePath, k, "run");
 		const trigger = deps.workbookTrigger(filePath);
 		const startedAt = Date.now();
@@ -21191,7 +21311,8 @@ function createWorkbookService(deps) {
 			runId = await runManager.run({
 				scriptPath: script.abs,
 				trigger,
-				tab
+				tab,
+				prompts: cardPrompts(filePath, k)
 			});
 		} catch (e) {
 			failure = messageOf(e);
@@ -21220,8 +21341,15 @@ function createWorkbookService(deps) {
 			};
 			written = write(filePath, (now) => setOutput(now, stepId, signedBlock("output", stepId, attrs, body)));
 		} finally {
+			const run = live.get(k);
+			live.delete(k);
+			if (run) closeQuestions(run);
 			advance(filePath, k, written ? "written" : "writeFailed");
 		}
+	}
+	/** Answers question `number` of a step's run, if it is still being asked. */
+	function answerPrompt(filePath, stepId, number, yes) {
+		live.get(runKey(filePath, stepId))?.questions.get(number)?.settle(yes);
 	}
 	/** Ticks or unticks task `index`, unless it changed since the person saw it. */
 	function toggleTask$1(filePath, index, wasChecked) {
@@ -21250,6 +21378,7 @@ function createWorkbookService(deps) {
 		watchWorkbook,
 		runStep,
 		openPage,
+		answerPrompt,
 		toggleTask: toggleTask$1,
 		sendMessage,
 		openLink

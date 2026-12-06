@@ -6,6 +6,7 @@ import { type Capability, heldGrants } from "./grants.ts";
 import { runEnv } from "./run-env.ts";
 import type { TabDescriptor } from "./tabs.ts";
 import type { ActionEntry } from "./log.ts";
+import type { NoticeLevel } from "./types/ui.ts";
 
 /**
  * The host capabilities a run can call: what tranquil-automations lib/runner-capabilities.js
@@ -32,7 +33,7 @@ export interface HostApi {
   };
   ui: {
     open(path: string, options: { split?: "up" | "down" | "left" | "right" }): Promise<void>;
-    notify(message: string, level: "info" | "success" | "warning" | "error"): Promise<void>;
+    notify(message: string, level: NoticeLevel): Promise<void>;
     confirm(message: string, timeoutMs: number): Promise<boolean>;
   };
   run: {

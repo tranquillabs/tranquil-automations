@@ -8,8 +8,9 @@
 //   const title = await tab.evaluate((page) => page.document.title);
 //   await ui.open(files.write("title.txt", title), { split: "down" });
 import { context } from "./context.ts";
-import { recordConfirm } from "./guard.ts";
+import { confirmLines, recordConfirm } from "./guard.ts";
 import { host, hostCall } from "./rpc.ts";
+import type { NoticeLevel } from "./types/ui.ts";
 
 export { context } from "./context.ts";
 export type { Trigger } from "./types/context.ts";
@@ -69,7 +70,7 @@ export const ui = {
    */
   async notify(
     message: string,
-    options: { level?: "info" | "success" | "warning" | "error" } = {},
+    options: { level?: NoticeLevel } = {},
   ) {
     const level = options.level ?? "info";
     if (level === "error" || level === "warning") console.error(message);
@@ -83,12 +84,16 @@ export const ui = {
    * (a URL trigger), so an unattended run can never be waved through. A submission needs a yes:
    * the SDK refuses one unless the run's most recent ui.confirm returned true.
    *
+   * The question and its answer go in the run output, as two lines, so a run you come back to
+   * says what was asked and what was decided.
+   *
    *     if (!(await ui.confirm("Submit the application to Acme?"))) return;
    *     await tab.click({ role: "button", name: "Submit application" });
    */
   async confirm(message: string, options: { timeout?: number } = {}): Promise<boolean> {
     const answer = Boolean(await hostCall((h) => h.ui.confirm(String(message), options.timeout ?? 60_000)));
     recordConfirm(answer);
+    console.log(confirmLines(String(message), answer));
     return answer;
   },
 };

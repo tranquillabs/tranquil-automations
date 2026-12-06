@@ -65,13 +65,19 @@
     --color-tertiary-contrast-light: var(--color-tertiary-50);
     --color-tertiary-contrast-500: var(--color-tertiary-contrast-light);
     --color-success-50: oklch(98.5% 0 0);
+    --color-success-300: oklch(87% 0 0);
+    --color-success-700: oklch(37.1% 0 0);
     --color-success-950: oklch(14.5% 0 0);
     --color-success-contrast-light: var(--color-success-50);
     --color-warning-50: oklch(98.5% 0 0);
+    --color-warning-300: oklch(87% 0 0);
+    --color-warning-700: oklch(37.1% 0 0);
     --color-warning-950: oklch(14.5% 0 0);
     --color-warning-contrast-light: var(--color-warning-50);
     --color-error-50: oklch(98.5% 0 0);
+    --color-error-300: oklch(87% 0 0);
     --color-error-500: oklch(55.6% 0 0);
+    --color-error-700: oklch(37.1% 0 0);
     --color-error-950: oklch(14.5% 0 0);
     --color-error-contrast-light: var(--color-error-50);
     --color-surface-50: oklch(98.5% 0 0);
@@ -906,8 +912,17 @@ pre code, .ec-line code {
 .text-error-500 {
     color: var(--color-error-500);
   }
+.text-error-700-300 {
+    color: light-dark(var(--color-error-700), var(--color-error-300));
+  }
+.text-success-700-300 {
+    color: light-dark(var(--color-success-700), var(--color-success-300));
+  }
 .text-surface-700-300 {
     color: light-dark(var(--color-surface-700), var(--color-surface-300));
+  }
+.text-warning-700-300 {
+    color: light-dark(var(--color-warning-700), var(--color-warning-300));
   }
 .quote {
     font-style: italic;

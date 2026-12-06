@@ -17,6 +17,7 @@
   let askStep = $state(null); // the step the next message is about, if any
   let scroller;
   let drawn = false;
+  const broughtUp = new Set(); // the questions already scrolled into view, by number
   const sendKeys = /Mac/.test(navigator.platform) ? "⌘↩" : "Ctrl+Enter";
 
   const isOpen = (key, byDefault) => (opened.has(key) ? opened.get(key) : byDefault);
@@ -37,6 +38,7 @@
     onLink,
     onRun: (id) => service.runStep(filePath, id),
     onOpenPage: (id, index) => service.openPage(filePath, id, index),
+    onAnswer: (id, number, yes) => service.answerPrompt(filePath, id, number, yes),
     onAsk: ask,
   });
 
@@ -47,6 +49,13 @@
       const top = drawn ? scroller.scrollTop : scrollTop;
       flushSync(() => (model = next));
       scroller.scrollTop = atBottom ? scroller.scrollHeight : top;
+      // A question a run just asked is scrolled into view, once: unseen, it counts as a no when
+      // its time runs out. After that the person may scroll away from it.
+      for (const asking of scroller.querySelectorAll("[data-prompt]")) {
+        if (broughtUp.has(asking.dataset.prompt)) continue;
+        broughtUp.add(asking.dataset.prompt);
+        asking.scrollIntoView({ block: "nearest" });
+      }
       drawn = true;
       setTitle(next.title);
     })

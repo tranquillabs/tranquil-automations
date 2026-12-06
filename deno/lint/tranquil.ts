@@ -1,23 +1,9 @@
 /// <reference lib="deno.unstable" />
 // Tranquil lint plugin (ADR-0026). Enabled by the seeded ~/.tranquil/automations/deno.json;
-// run with `deno lint --config ~/.tranquil/automations/deno.json`. Page code (callbacks passed to tab.evaluate/waitFor) runs
-// inside the page and reaches the browser only through its `page` argument, typed by the Page
-// declaration. These rules keep that explicit:
-//
-//   page-free-global    browser globals used inside page code without `page.` (Deno's own lib
-//                       declares fetch, location, localStorage and friends, so the type checker
-//                       cannot catch these)
-//   page-js-undeclared  page code in a script whose @permissions header lacks page-js/browser
-//                       (a file with no header is a module a script imports: the importing
-//                       script's header governs it, so it isn't flagged)
-//   opaque-page-code    string-form evaluate(): code in a string cannot be checked at all
-//   brittle-css-target  a CSS target likely to break on the site's next build: positional
-//                       (:nth-child), generated ids or hashed class names, long chains
-//   submit-unconfirmed  a script with the submit grant (or browser) that never asks with ui.confirm()
-//   sites-undeclared    a script that acts on pages (forms, page-js, submit, browser) with no
-//                       sites= limit
-//   literal-secret      a secret written into the script: a string literal filled with
-//                       { sensitive: true }, or into a password, card or code field
+// run with `deno lint --config ~/.tranquil/automations/deno.json`. Page code (callbacks passed to
+// tab.evaluate/waitFor) runs inside the page and reaches the browser only through its `page`
+// argument, typed by the Page declaration. The rules are in `plugin.rules` below; each one's
+// message says what it catches.
 import { brittleness, cssNodes, literalTarget, targetNodes } from "./targets.ts";
 import { type Capability, grantsOf } from "../grants.ts";
 
@@ -74,9 +60,6 @@ function headerGrants(text: string): ReadonlySet<Capability> {
   return grantsOf(headerTokens(text));
 }
 
-/** Grants that act on pages rather than only read them. */
-const ACTS_ON_PAGES: readonly Capability[] = ["forms", "page-js", "submit"];
-
 const SECRET_LABEL = /pass(word|code)|\bpin\b|card|cvv|cvc|security code|one-?time|\botp\b|verification code|secret|token/i;
 
 function methodOf(call: Deno.lint.CallExpression): string | null {
@@ -102,6 +85,8 @@ function hasSensitiveTrue(node: Deno.lint.Node | undefined): boolean {
 const plugin: Deno.lint.Plugin = {
   name: "tranquil",
   rules: {
+    // Deno's own lib declares fetch, location, localStorage and friends, so the type checker
+    // cannot catch a browser global used in page code without `page.`.
     "page-free-global": {
       create(context) {
         return {
@@ -124,6 +109,7 @@ const plugin: Deno.lint.Plugin = {
     "page-js-undeclared": {
       create(context) {
         const text = context.sourceCode.text;
+        // A file with no header is a module a script imports: the importing script's header governs it.
         const allowed = !hasHeader(text) || headerGrants(text).has("page-js");
         return {
           [PAGE_FN](node: Deno.lint.Node) {
@@ -212,15 +198,14 @@ const plugin: Deno.lint.Plugin = {
     "sites-undeclared": {
       create(context) {
         const tokens = headerTokens(context.sourceCode.text);
-        const held = grantsOf(tokens);
-        const acts = ACTS_ON_PAGES.some((grant) => held.has(grant));
-        if (!acts || tokens.some((t) => t.startsWith("sites="))) return {};
+        // Every browser key implies tabs, so this is any browser grant.
+        if (!grantsOf(tokens).has("tabs") || tokens.some((t) => t.startsWith("sites="))) return {};
         return {
           Program(node: Deno.lint.Program) {
             context.report({
               node,
-              message: 'Add "sites=" to @permissions with the sites this script works on (e.g. sites=jobs.example.com or ' +
-                "sites=*.example.com). The SDK then refuses to act anywhere else, and the consent prompt says where.",
+              message: "This script grants the browser but no sites=, so Tranquil refuses to run it. Add the sites it " +
+                "works on (sites=jobs.example.com or sites=*.example.com), or sites=* for any web page.",
             });
           },
         };

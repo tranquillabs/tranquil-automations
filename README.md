@@ -31,24 +31,14 @@ Every automation declares what it may reach, in the leading comment block. A scr
 without a `@permissions` line is refused.
 
 ```ts
-// @permissions browser net=api.github.com
+// @permissions browser sites=github.com net=api.github.com
 // @timeout 15m
 ```
 
-| Grant | Allows |
-| --- | --- |
-| `none` | Nothing: no files, network or browser |
-| `browser` | Drive tabs — open pages and run code in them, in your signed-in sessions |
-| `clipboard` | Read and write the system clipboard |
-| `net=host,…` | Network access to those hosts |
-| `read=path,…` / `write=path,…` | Those files and folders, relative to the script's folder |
-| `env=NAME,…` | Environment variables |
-| `run=bin,…` | Run commands (effectively full user privilege) |
-| `import=host,…` | Module imports beyond `jsr.io` |
-
-A script gets no files by default, not even its own folder: it names each one in `read=` or
-`write=`. A header that grants anything asks for approval the first time it runs, remembered
-until the declaration changes.
+Every key, and what it allows, is in the user guide's
+[permission header table](https://github.com/tranquillabs/tranquil-llm/blob/main/users/writing-automations.md#the-permission-header)
+(`~/.tranquil/llm/writing-automations.md` in an installed app). A header that grants anything asks
+for approval the first time it runs, remembered until the declaration changes.
 
 ## Install
 

@@ -61,11 +61,13 @@ Deno.test("submit-unconfirmed: a script that may submit must ask", () => {
   assertEquals(run(`// @permissions forms sites=x.com\nawait tab.click({ text: "Next" });`, "submit-unconfirmed"), [], "forms cannot submit");
 });
 
-Deno.test("sites-undeclared: acting on pages needs a sites= limit", () => {
+Deno.test("sites-undeclared: any browser grant needs sites=", () => {
   assertEquals(run("// @permissions forms\nawait tab.fill({ label: 'A' }, 'b');", "sites-undeclared").length, 1);
   assertEquals(run("// @permissions forms sites=x.com\nawait tab.fill({ label: 'A' }, 'b');", "sites-undeclared"), []);
-  assertEquals(run("// @permissions tabs\nconsole.log(1);", "sites-undeclared"), [], "reading only");
-  assertEquals(run("// @permissions browser\nconsole.log(1);", "sites-undeclared").length, 1, "browser acts on pages");
+  assertEquals(run("// @permissions tabs\nconsole.log(1);", "sites-undeclared").length, 1, "reading pages needs it too");
+  assertEquals(run("// @permissions browser\nconsole.log(1);", "sites-undeclared").length, 1);
+  assertEquals(run("// @permissions browser sites=*\nconsole.log(1);", "sites-undeclared"), [], "sites=* is any web page");
+  assertEquals(run("// @permissions net=x.com\nconsole.log(1);", "sites-undeclared"), [], "no browser grant");
 });
 
 Deno.test("literal-secret: secrets come from files, not the script", () => {

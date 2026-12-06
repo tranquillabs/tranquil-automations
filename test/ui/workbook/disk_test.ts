@@ -7,7 +7,7 @@ function project() {
   const root = Deno.makeTempDirSync({ prefix: "workbook-disk-" });
   Deno.mkdirSync(`${root}/jobs`);
   Deno.mkdirSync(`${root}/apply`);
-  Deno.writeTextFileSync(`${root}/apply/read.ts`, "// @permissions tabs\n");
+  Deno.writeTextFileSync(`${root}/apply/read.ts`, "// @permissions tabs sites=*\n");
   Deno.writeTextFileSync(`${root}/jobs/a.workbook.md`, "# A\n");
   return { root, doc: `${root}/jobs/a.workbook.md` };
 }

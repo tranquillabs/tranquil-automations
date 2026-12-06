@@ -1,6 +1,6 @@
 {
   "//": "Dev config for the SDK's own checks and tests. Scripts never use this file: the runner always passes the seeded ~/.tranquil/automations/deno.json.",
-  "//imports": "For this repo's tests: they reach the SDK and lib as tranquil-automations/..., not by counting ../ from their own folder. The workbook UI's TypeScript uses it too, for type-only imports of the types it shares with lib/ (tranquil-automations/types/...), which its tests check and Vite drops from the build. The SDK itself never uses this map (user scripts import its files directly).",
+  "//imports": "For this repo's tests: they reach the SDK and lib as tranquil-automations/..., not by counting ../ from their own folder. The workbook UI's TypeScript uses it too: for type-only imports of the types it shares with lib/ (tranquil-automations/types/...), which its tests check and Vite drops from the build, and for the SDK's site rule (tranquil-automations/deno/sites.ts), which Vite finds through the same name as an alias (ui/vite.config.js). The SDK itself never uses this map (user scripts import its files directly).",
   "imports": {
     "tranquil-automations/": "./"
   },

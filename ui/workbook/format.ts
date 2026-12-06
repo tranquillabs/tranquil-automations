@@ -305,16 +305,23 @@ const after = (text: string, at: number, block: string) => {
   return text.slice(0, at) + nl + nl + withEol(block, nl) + text.slice(at);
 };
 
+/** `text` without what is from `start` to `end`, or the blank lines that set it off. */
+const cut = (text: string, start: number, end: number) => {
+  const before = text.slice(0, start).trimEnd();
+  return before ? before + text.slice(end) : text.slice(end).trimStart();
+};
+
 /**
- * The step's output replaced by `block`: in place when it has one, otherwise just below the step.
- * Returns null when the workbook has no step with that id.
+ * The step's output set to `block`, directly below the step. Every output the step already has
+ * is taken out first, wherever it is: one moved or typed elsewhere would otherwise keep the new
+ * output away from its step. Returns null when the workbook has no step with that id.
  */
 export function setOutput(text: string, id: string, block: string): string | null {
-  const doc = parseDoc(text);
-  const existing = doc.blocks.find((b) => b.kind === "output" && b.id === id);
-  if (existing) return text.slice(0, existing.start) + withEol(block, eol(text)) + text.slice(existing.end);
-  const run = doc.blocks.find((b) => b.kind === "run" && b.id === id);
-  return run ? after(text, run.end, block) : null;
+  const outputs = parseDoc(text).blocks.filter((b) => b.kind === "output" && b.id === id);
+  // Last first, so cutting one leaves the offsets of those before it as they were.
+  const without = outputs.reduceRight((now, b) => cut(now, b.start, b.end), text);
+  const run = parseDoc(without).blocks.find((b) => b.kind === "run" && b.id === id);
+  return run ? after(without, run.end, block) : null;
 }
 
 /**

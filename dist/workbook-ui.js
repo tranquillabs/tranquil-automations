@@ -19651,16 +19651,16 @@ var root_1$3 = /* @__PURE__ */ from_html(`<td> </td>`);
 var root_2$3 = /* @__PURE__ */ from_html(`<tr></tr>`);
 var root_3$2 = /* @__PURE__ */ from_html(`<div class="table-wrap"><table class="table"><thead><tr></tr></thead><tbody></tbody></table></div>`);
 var root_4$2 = /* @__PURE__ */ from_html(`<tr><th class="text-left"> </th><td> </td></tr>`);
-var root_5$1 = /* @__PURE__ */ from_html(`<table class="table"><tbody></tbody></table>`);
-var root_6$1 = /* @__PURE__ */ from_html(`<pre><code> </code></pre>`);
-var root_7 = /* @__PURE__ */ from_html(`<div class="text-sm font-semibold">Result</div> <!>`, 1);
+var root_5$2 = /* @__PURE__ */ from_html(`<table class="table"><tbody></tbody></table>`);
+var root_6$2 = /* @__PURE__ */ from_html(`<pre><code> </code></pre>`);
+var root_7$1 = /* @__PURE__ */ from_html(`<div class="text-sm font-semibold">Result</div> <!>`, 1);
 function ResultView($$anchor, $$props) {
 	push$1($$props, true);
 	const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 	const rows = /* @__PURE__ */ user_derived(() => Array.isArray($$props.value) && $$props.value.length > 0 && $$props.value.every(isRecord) ? $$props.value : null);
 	const columns = /* @__PURE__ */ user_derived(() => get(rows) ? [...new Set(get(rows).flatMap((r) => Object.keys(r)))] : []);
 	const cell = (v) => v === null || v === void 0 ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
-	var fragment = root_7();
+	var fragment = root_7$1();
 	var node = sibling(first_child(fragment), 2);
 	var consequent = ($$anchor) => {
 		var div = root_3$2();
@@ -19693,7 +19693,7 @@ function ResultView($$anchor, $$props) {
 		append($$anchor, div);
 	};
 	var consequent_1 = ($$anchor) => {
-		var table_1 = root_5$1();
+		var table_1 = root_5$2();
 		var tbody_1 = child(table_1);
 		each(tbody_1, 21, () => Object.entries($$props.value), index$1, ($$anchor, $$item) => {
 			var $$array = /* @__PURE__ */ user_derived(() => to_array(get($$item), 2));
@@ -19716,7 +19716,7 @@ function ResultView($$anchor, $$props) {
 	};
 	var d = /* @__PURE__ */ user_derived(() => isRecord($$props.value));
 	var alternate = ($$anchor) => {
-		var pre = root_6$1();
+		var pre = root_6$2();
 		var text_4 = only_child(child(pre), true);
 		reset(pre);
 		template_effect(($0) => set_text(text_4, $0), [() => JSON.stringify($$props.value, null, 2)]);
@@ -19811,13 +19811,18 @@ function can(phase, event) {
 // workbook/RunCard.svelte
 var root$2 = /* @__PURE__ */ from_html(`<span class="badge preset-tonal-warning">script changed since this run</span>`);
 var root_1$1 = /* @__PURE__ */ from_html(`<span> </span> <!> <span class="ml-auto flex gap-2"><button type="button" class="btn btn-sm preset-tonal-surface">Ask about this step</button> <button type="button" class="btn btn-sm preset-filled-primary-500"> </button></span>`, 1);
-var root_2$1 = /* @__PURE__ */ from_html(`<p class="mt-2"> </p>`);
-var root_3$1 = /* @__PURE__ */ from_html(`<details class="mt-2"><summary class="text-surface-700-300 cursor-pointer">source</summary> <pre><code> </code></pre></details>`);
-var root_4$1 = /* @__PURE__ */ from_html(`<div><div class="flex flex-wrap items-center gap-2"><span class="font-mono text-sm"> </span> <!></div> <!></div>`);
+var root_2$1 = /* @__PURE__ */ from_html(`<button type="button" class="btn btn-sm preset-tonal-surface"> </button>`);
+var root_3$1 = /* @__PURE__ */ from_html(`<div class="mt-2 flex flex-wrap items-center gap-2"></div>`);
+var root_4$1 = /* @__PURE__ */ from_html(`<p class="text-surface-700-300 mt-1 text-sm"> </p>`);
+var root_5$1 = /* @__PURE__ */ from_html(`<!> <!>`, 1);
+var root_6$1 = /* @__PURE__ */ from_html(`<p class="mt-2"> </p>`);
+var root_7 = /* @__PURE__ */ from_html(`<details class="mt-2"><summary class="text-surface-700-300 cursor-pointer">source</summary> <pre><code> </code></pre></details>`);
+var root_8 = /* @__PURE__ */ from_html(`<div><div class="flex flex-wrap items-center gap-2"><span class="font-mono text-sm"> </span> <!></div> <!> <!></div>`);
 function RunCard($$anchor, $$props) {
 	push$1($$props, true);
 	const state = /* @__PURE__ */ user_derived(() => $$props.run.state);
 	const phase = /* @__PURE__ */ user_derived(() => get(state).kind === "running" ? get(state).phase : "idle");
+	const pages = /* @__PURE__ */ user_derived(() => get(state).kind === "refused" ? void 0 : get(state).script.pages);
 	const sourceKey = /* @__PURE__ */ user_derived(() => `${$$props.run.key}:source`);
 	const RUN_LABELS = {
 		idle: "Run",
@@ -19825,7 +19830,7 @@ function RunCard($$anchor, $$props) {
 		running: "Running…",
 		writing: "Running…"
 	};
-	var div = root_4$1();
+	var div = root_8();
 	var div_1 = child(div);
 	var span = child(div_1);
 	var text = only_child(span, true);
@@ -19852,7 +19857,7 @@ function RunCard($$anchor, $$props) {
 			set_text(text_1, get(state).script.grants.summary);
 			button_1.disabled = $0;
 			set_text(text_2, RUN_LABELS[get(phase)]);
-		}, [() => $$props.locked || !can(get(phase), "run")]);
+		}, [() => $$props.locked || !can(get(phase), "run") || !!get(pages)?.blocked]);
 		delegated("click", button, () => $$props.onAsk($$props.run.id));
 		delegated("click", button_1, () => $$props.onRun($$props.run.id));
 		append($$anchor, fragment);
@@ -19862,27 +19867,61 @@ function RunCard($$anchor, $$props) {
 	});
 	reset(div_1);
 	var node_2 = sibling(div_1, 2);
-	var consequent_2 = ($$anchor) => {
-		var p = root_2$1();
-		var text_3 = only_child(p, true);
-		template_effect(() => set_text(text_3, get(state).reason));
-		append($$anchor, p);
+	var consequent_4 = ($$anchor) => {
+		var fragment_1 = root_5$1();
+		var node_3 = first_child(fragment_1);
+		var consequent_2 = ($$anchor) => {
+			var div_2 = root_3$1();
+			each(div_2, 21, () => get(pages).open, index$1, ($$anchor, page, index) => {
+				var button_2 = root_2$1();
+				var text_3 = only_child(button_2, true);
+				template_effect(() => set_text(text_3, get(page).label));
+				delegated("click", button_2, () => $$props.onOpenPage($$props.run.id, index));
+				append($$anchor, button_2);
+			});
+			reset(div_2);
+			append($$anchor, div_2);
+		};
+		if_block(node_3, ($$render) => {
+			if (get(pages).open.length) $$render(consequent_2);
+		});
+		var node_4 = sibling(node_3, 2);
+		var consequent_3 = ($$anchor) => {
+			var p = root_4$1();
+			var text_4 = only_child(p, true);
+			template_effect(() => set_text(text_4, get(pages).blocked));
+			append($$anchor, p);
+		};
+		if_block(node_4, ($$render) => {
+			if (get(pages).blocked && get(phase) === "idle") $$render(consequent_3);
+		});
+		append($$anchor, fragment_1);
+	};
+	if_block(node_2, ($$render) => {
+		if (get(pages)) $$render(consequent_4);
+	});
+	var node_5 = sibling(node_2, 2);
+	var consequent_5 = ($$anchor) => {
+		var p_1 = root_6$1();
+		var text_5 = only_child(p_1, true);
+		template_effect(() => set_text(text_5, get(state).reason));
+		append($$anchor, p_1);
 	};
 	var alternate = ($$anchor) => {
-		var details = root_3$1();
+		var details = root_7();
 		var pre = sibling(child(details), 2);
-		var text_4 = only_child(child(pre), true);
+		var text_6 = only_child(child(pre), true);
 		reset(pre);
 		reset(details);
 		template_effect(($0) => {
 			details.open = $0;
-			set_text(text_4, get(state).script.source);
+			set_text(text_6, get(state).script.source);
 		}, [() => $$props.isOpen(get(sourceKey), get(state).kind === "new" || get(state).kind === "changed")]);
 		event("toggle", details, (e) => $$props.setOpen(get(sourceKey), e.currentTarget.open));
 		append($$anchor, details);
 	};
-	if_block(node_2, ($$render) => {
-		if (get(state).kind === "refused") $$render(consequent_2);
+	if_block(node_5, ($$render) => {
+		if (get(state).kind === "refused") $$render(consequent_5);
 		else $$render(alternate, -1);
 	});
 	reset(div);
@@ -19938,6 +19977,9 @@ function Block($$anchor, $$props) {
 				},
 				get onRun() {
 					return wb.onRun;
+				},
+				get onOpenPage() {
+					return wb.onOpenPage;
 				},
 				get onAsk() {
 					return wb.onAsk;
@@ -20031,6 +20073,7 @@ function Workbook($$anchor, $$props) {
 		setOpen,
 		onLink,
 		onRun: (id) => $$props.service.runStep($$props.filePath, id),
+		onOpenPage: (id, index) => $$props.service.openPage($$props.filePath, id, index),
 		onAsk: ask
 	});
 	user_effect(() => $$props.service.watchWorkbook($$props.filePath, (next) => {
@@ -20162,6 +20205,34 @@ function Workbook($$anchor, $$props) {
 	return pop($$exports);
 }
 delegate(["click"]);
+/**
+* `url` parsed, when it is a web page's (http or https); null for anything else. The SDK's copy of
+* tranquil-browser's isWebURL (lib/pages.js), held to it by tranquil-test-suite's
+* lint/browser_contract_test.ts.
+*/
+function webURL(url) {
+	try {
+		const parsed = new URL(url);
+		return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed : null;
+	} catch {
+		return null;
+	}
+}
+/**
+* Whether `sites` (host patterns from `sites=`) allow the page at `url`: only a web page, on a
+* host one of them names. `example.com` is that host only, `*.example.com` is it and its
+* subdomains, `*` is any web page, and an empty list allows none.
+*/
+function sitesAllow(sites, url) {
+	const parsed = webURL(url);
+	if (!parsed) return false;
+	if (sites.includes("*")) return true;
+	const host = parsed.hostname.toLowerCase();
+	return sites.some((p) => {
+		const pattern = p.toLowerCase();
+		return pattern.startsWith("*.") ? host === pattern.slice(2) || host.endsWith(pattern.slice(1)) : host === pattern;
+	});
+}
 // workbook/disk.ts
 var READ_CAP = 65536;
 var messageOf$1 = (e) => e instanceof Error ? e.message : String(e);
@@ -20562,16 +20633,20 @@ var after = (text, at, block) => {
 	const nl = eol(text);
 	return text.slice(0, at) + nl + nl + withEol(block, nl) + text.slice(at);
 };
+/** `text` without what is from `start` to `end`, or the blank lines that set it off. */
+var cut = (text, start, end) => {
+	const before = text.slice(0, start).trimEnd();
+	return before ? before + text.slice(end) : text.slice(end).trimStart();
+};
 /**
-* The step's output replaced by `block`: in place when it has one, otherwise just below the step.
-* Returns null when the workbook has no step with that id.
+* The step's output set to `block`, directly below the step. Every output the step already has
+* is taken out first, wherever it is: one moved or typed elsewhere would otherwise keep the new
+* output away from its step. Returns null when the workbook has no step with that id.
 */
 function setOutput(text, id, block) {
-	const doc = parseDoc(text);
-	const existing = doc.blocks.find((b) => b.kind === "output" && b.id === id);
-	if (existing) return text.slice(0, existing.start) + withEol(block, eol(text)) + text.slice(existing.end);
-	const run = doc.blocks.find((b) => b.kind === "run" && b.id === id);
-	return run ? after(text, run.end, block) : null;
+	const without = parseDoc(text).blocks.filter((b) => b.kind === "output" && b.id === id).reduceRight((now, b) => cut(now, b.start, b.end), text);
+	const run = parseDoc(without).blocks.find((b) => b.kind === "run" && b.id === id);
+	return run ? after(without, run.end, block) : null;
 }
 /**
 * Task `index` ticked or unticked. Returns null when it is no longer as the person saw it
@@ -20754,6 +20829,55 @@ function createWorkbookService(deps) {
 			hash: hashOf(read.text)
 		};
 	}
+	/**
+	* A browser step's pages: what its card can open to the workbook's right, and whether what
+	* shows there is a page the step may act on (the SDK's own rule, deno/sites.ts). Undefined for
+	* a step with no browser grant, which can make no browser call. The card opens the page the
+	* run block names with `page=`, which must be on one of the script's `sites=`; without it, one
+	* page per site, or a blank browser tab for `sites=*`.
+	*/
+	function stepPages(filePath, block, grants) {
+		if (!grants.tabs) return void 0;
+		const sites = grants.sites ?? [];
+		const anySite = sites.includes("*");
+		let open;
+		const named = block.attrs.page;
+		if (named !== void 0) {
+			const page = webURL(named);
+			if (!page) return {
+				open: [],
+				blocked: `This step's page= isn't a web address (http or https): ${named}`
+			};
+			if (!sitesAllow(sites, page.href)) return {
+				open: [],
+				blocked: `This step's page is on ${page.hostname}, and its script may act only on ${sites.join(", ")}.`
+			};
+			open = [{
+				label: `Open ${page.host}${page.pathname === "/" ? "" : page.pathname}`,
+				url: page.href
+			}];
+		} else if (anySite) open = [{
+			label: "Open browser",
+			url: null
+		}];
+		else open = sites.map((site) => site.startsWith("*.") ? site.slice(2) : site).map((host) => ({
+			label: `Open ${host}`,
+			url: `https://${host}/`
+		}));
+		const right = deps.tabs.rightTab(filePath);
+		if (!right) return {
+			open,
+			blocked: "This step uses the browser. Open its page with the button above."
+		};
+		if (sitesAllow(sites, right.url)) return {
+			open,
+			blocked: null
+		};
+		return {
+			open,
+			blocked: anySite ? "This step works on any web page. Go to one in the tab to the right." : `This step works on ${sites.join(", ")}. Open it with the button above.`
+		};
+	}
 	function runModel(filePath, block, outputs, watch) {
 		const run = {
 			kind: "run",
@@ -20771,6 +20895,7 @@ function createWorkbookService(deps) {
 			}
 		};
 		let grants;
+		let pages;
 		try {
 			const g = deps.parseHeader(read.text).grants;
 			grants = {
@@ -20778,6 +20903,7 @@ function createWorkbookService(deps) {
 				detail: deps.renderGrants(g).join("\n"),
 				error: false
 			};
+			pages = stepPages(filePath, block, g);
 		} catch (e) {
 			grants = {
 				summary: "no valid permission header",
@@ -20787,7 +20913,8 @@ function createWorkbookService(deps) {
 		}
 		const script = {
 			grants,
-			source: read.text + (read.truncated ? CUT_NOTE : "")
+			source: read.text + (read.truncated ? CUT_NOTE : ""),
+			pages
 		};
 		const phase = block.id === void 0 ? "idle" : phaseOf(runKey(filePath, block.id));
 		if (phase !== "idle") return {
@@ -20962,6 +21089,7 @@ function createWorkbookService(deps) {
 		subscriptions.push(pulsar.workspace.observeTextEditors((editor) => {
 			if (editor.getPath() === filePath) subscriptions.push(editor.onDidChangeModified(later));
 		}));
+		subscriptions.push(deps.tabs.onDidChange(later));
 		queueMicrotask(draw);
 		return () => {
 			stopped = true;
@@ -20998,6 +21126,40 @@ function createWorkbookService(deps) {
 			sig
 		}, text);
 	}
+	/** A step's run block as the workbook holds it now, or null (with a notice) when it can't be read. */
+	function stepBlock(filePath, stepId) {
+		let text;
+		try {
+			text = node_fs.default.readFileSync(filePath, "utf8");
+		} catch (e) {
+			pulsar.notifications.addError("Couldn't read the workbook", {
+				detail: messageOf(e),
+				dismissable: true
+			});
+			return null;
+		}
+		return parseDoc(text).blocks.find((b) => b.kind === "run" && b.id === stepId) ?? null;
+	}
+	/** A step's pages as they stand now; undefined too for a header that doesn't parse. */
+	function pagesNow(filePath, block, source) {
+		try {
+			return stepPages(filePath, block, deps.parseHeader(source).grants);
+		} catch {
+			return;
+		}
+	}
+	/**
+	* Opens the page of a step's `index`-th open button to the workbook's right. The page is read
+	* again from the workbook and the script, never taken from the view.
+	*/
+	function openPage(filePath, stepId, index) {
+		const block = stepBlock(filePath, stepId);
+		if (!block) return;
+		const script = stepScript(filePath, block);
+		if (script.refused !== void 0) return;
+		const page = pagesNow(filePath, block, script.text)?.open[index];
+		if (page) deps.tabs.open(filePath, page.url);
+	}
 	/**
 	* Runs a step, as the person who clicked Run, and writes its signed output under it. The
 	* script's hash is taken now, so the output records the version that ran. Each stage sends the
@@ -21008,20 +21170,13 @@ function createWorkbookService(deps) {
 		const k = runKey(filePath, stepId);
 		const runManager = deps.runManager();
 		if (!can(phaseOf(k), "run") || !runManager || locked(filePath)) return;
-		let text;
-		try {
-			text = node_fs.default.readFileSync(filePath, "utf8");
-		} catch (e) {
-			pulsar.notifications.addError("Couldn't read the workbook", {
-				detail: messageOf(e),
-				dismissable: true
-			});
-			return;
-		}
-		const block = parseDoc(text).blocks.find((b) => b.kind === "run" && b.id === stepId);
+		const block = stepBlock(filePath, stepId);
 		if (!block || !block.path) return;
 		const script = stepScript(filePath, block);
 		if (script.refused !== void 0) return;
+		const pages = pagesNow(filePath, block, script.text);
+		if (pages?.blocked) return;
+		const tab = pages ? deps.tabs.rightTab(filePath)?.target : void 0;
 		advance(filePath, k, "run");
 		const trigger = deps.workbookTrigger(filePath);
 		const startedAt = Date.now();
@@ -21035,7 +21190,8 @@ function createWorkbookService(deps) {
 		try {
 			runId = await runManager.run({
 				scriptPath: script.abs,
-				trigger
+				trigger,
+				tab
 			});
 		} catch (e) {
 			failure = messageOf(e);
@@ -21093,6 +21249,7 @@ function createWorkbookService(deps) {
 	return {
 		watchWorkbook,
 		runStep,
+		openPage,
 		toggleTask: toggleTask$1,
 		sendMessage,
 		openLink

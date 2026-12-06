@@ -15,6 +15,8 @@ export interface Webview {
   reload(): void;
   focus(): void;
   remove(): void;
+  addEventListener(type: string, listener: () => void): void;
+  removeEventListener(type: string, listener: () => void): void;
 }
 
 /** A browser tab's pane item (tranquil-browser's model and view). */

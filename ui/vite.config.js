@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import tailwindcss from "@tailwindcss/vite";
@@ -7,6 +8,9 @@ import tailwindcss from "@tailwindcss/vite";
 // stylesheet at the shadow root (common/host-css.ts).
 export default defineConfig({
   plugins: [tailwindcss(), svelte()],
+  // The package by name, as its deno.json "imports" declares it for the tests: the workbook
+  // service shares the SDK's site rule (deno/sites.ts) without counting ../ to reach it.
+  resolve: { alias: { "tranquil-automations/": fileURLToPath(new URL("../", import.meta.url)) } },
   build: {
     lib: {
       entry: "workbook/main.js",

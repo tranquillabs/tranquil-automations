@@ -14,8 +14,23 @@ export interface RunTabHelpers {
   isWebURL(url: unknown): boolean;
 }
 
-/** The run's tab, or why there is none. */
-export type RunTab = { ok: true; webview: Webview } | { ok: false; message: string };
+/** A pane, as far as a run reads it: the items in it, and whether it has been closed. */
+export interface TabPane {
+  getItems(): unknown[];
+  isDestroyed(): boolean;
+}
+
+/**
+ * The tab a workbook step runs on: the one showing in the pane to the workbook's right
+ * (lib/workbook-tabs.js), and that pane, which the run's other tabs stay in.
+ */
+export interface WorkbookTab {
+  webview: Webview;
+  pane: TabPane;
+}
+
+/** The run's tab, or why there is none. `pane` is set for a workbook run: see WorkbookTab. */
+export type RunTab = { ok: true; webview: Webview; pane?: TabPane } | { ok: false; message: string };
 
 /** What lib/run-tab.js exports, for the TypeScript that loads it (the tests). */
 export interface RunTabModule {

@@ -227,6 +227,18 @@ Deno.test("setOutput puts an output just below its step, then replaces it in pla
   const outputs = parseDoc(second).blocks.filter((b) => b.kind === "output");
   assertEquals(outputs.map((b) => [b.attrs.state, b.body]), [["failed", "two"]]);
   assertEquals(setOutput(WORKBOOK, "nope", "x"), null);
+  // The rest of the file is as the first write left it.
+  assertEquals(second.replace("state=failed\ntwo", "state=ok\none"), first);
+});
+
+Deno.test("setOutput takes out an output found elsewhere, and writes just below the step", () => {
+  const stray = blockText("output", "fill", { state: "ok" }, "typed by hand");
+  const ran = blockText("output", "fill", { state: "ok" }, "ran");
+  // One above the step and one at the end of the file: the result is as if neither had been there.
+  const out = setOutput(`${stray}\n\n${WORKBOOK}\n${stray}\n`, "fill", ran);
+  assert(out);
+  assertEquals(out, setOutput(WORKBOOK, "fill", ran));
+  assertEquals(parseDoc(out).blocks.map((b) => [b.kind, b.id]), [["run", "read"], ["run", "fill"], ["output", "fill"]]);
 });
 
 Deno.test("edits keep a CRLF file CRLF", () => {

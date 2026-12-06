@@ -36,6 +36,7 @@
     setOpen,
     onLink,
     onRun: (id) => service.runStep(filePath, id),
+    onOpenPage: (id, index) => service.openPage(filePath, id, index),
     onAsk: ask,
   });
 

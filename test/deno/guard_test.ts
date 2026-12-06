@@ -1,7 +1,7 @@
 // The guard's decisions (ADR-0026). A submission needs the `submit` grant and a yes to the run's
 // most recent ui.confirm, so a script that never asks, or asks and submits after a no, is refused
-// like one without `submit`. A script acts only on web pages, and with `sites=` only on those
-// sites: never on a local file or the browser's own pages, with or without `sites=`.
+// like one without `submit`. A script acts only on web pages on its `sites=` (any web page with
+// `sites=*`, none without `sites=`): never on a local file or the browser's own pages.
 import { assertEquals, assertThrows } from "jsr:@std/assert@^1";
 import {
   canSubmit,
@@ -36,8 +36,15 @@ function withSites(sites: string, fn: () => void) {
   }
 }
 
-Deno.test("with no sites=, any web page is allowed, and nothing else is", () => {
+Deno.test("with no sites=, no page is allowed", () => {
   withSites("", () => {
+    assertEquals(siteAllowed("https://example.com/form"), false);
+    for (const url of NOT_WEB) assertEquals(siteAllowed(url), false, url);
+  });
+});
+
+Deno.test("with sites=*, any web page is allowed, and nothing else is", () => {
+  withSites("*", () => {
     assertEquals(siteAllowed("https://example.com/form"), true);
     assertEquals(siteAllowed("http://localhost:3000/new-customer.html"), true);
     for (const url of NOT_WEB) assertEquals(siteAllowed(url), false, url);
@@ -72,13 +79,17 @@ Deno.test("a document is checked by its URL when it's a web page, else by its or
   });
 });
 
-Deno.test("a refusal names the reason: not a web page, or not one of the sites", () => {
+Deno.test("a refusal names the reason: not a web page, not one of the sites, or no sites=", () => {
   withSites("example.com", () => {
     const local = assertThrows(() => requireSite("file://", "fields"), FieldError);
     assertEquals(local.code, "not_permitted");
     assertEquals(local.message.startsWith("not_permitted: fields: a script may act only on web pages"), true);
     const other = assertThrows(() => requireSite("https://evil.test/", "fields"), FieldError);
     assertEquals(other.message.includes("may act only on example.com, and the page is on evil.test"), true);
+  });
+  withSites("", () => {
+    const none = assertThrows(() => requireSite("https://example.com/", "fields"), FieldError);
+    assertEquals(none.message.includes("declares no sites=, so it may act on no page"), true);
   });
 });
 

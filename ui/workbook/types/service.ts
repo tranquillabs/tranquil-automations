@@ -3,6 +3,7 @@
 // typed against just the parts it uses and can be tested with stand-ins.
 import type { ActivePhase } from "./run-machine.ts";
 import type { RunState } from "tranquil-automations/types/run-manager.ts";
+import type { WorkbookTab } from "tranquil-automations/types/run-tab.ts";
 import type { TriggerString } from "tranquil-automations/types/triggers.ts";
 
 export type { RunState };
@@ -66,7 +67,7 @@ export interface RunRecord {
 /** The run manager (lib/run-manager.js), as far as the service uses it. */
 export interface RunManagerLike {
   /** The new run's id, or null when it was refused (its record arrives through onDidStartRun first). */
-  run(options: { scriptPath: string; trigger: string }): Promise<string | null>;
+  run(options: { scriptPath: string; trigger: string; tab?: WorkbookTab }): Promise<string | null>;
   whenDone(runId: string): Promise<RunRecord>;
   onDidStartRun(fn: (record: RunRecord) => void): Disposable;
 }
@@ -86,6 +87,27 @@ export interface Grants {
   run: string[];
 }
 
+/** The browser tab showing in the pane to a workbook's right. */
+export interface RightTab {
+  /** The address it shows: a web page's, or one of the browser's own for a blank tab. */
+  url: string;
+  /** What a step's run takes as its tab. The service only passes it on. */
+  target: WorkbookTab;
+}
+
+/** The pane to a workbook's right (lib/workbook-tabs.js). */
+export interface WorkbookTabs {
+  /** The browser tab showing to the right of the workbook at `filePath`, or null when none is. */
+  rightTab(filePath: string): RightTab | null;
+  /**
+   * Shows `url` in a browser tab to the workbook's right (a blank tab for null), splitting the
+   * workbook's pane when nothing is there. Focus stays on the workbook.
+   */
+  open(filePath: string, url: string | null): void;
+  /** Calls `fn` when what shows to the right may have changed: a tab, its page, or the panes. */
+  onDidChange(fn: () => void): Disposable;
+}
+
 /** What the loader (lib/workbook-pane.js) passes the service. */
 export interface ServiceDeps {
   pulsar: PulsarLike;
@@ -98,14 +120,31 @@ export interface ServiceDeps {
   renderGrants(grants: Grants): string[];
   /** A workbook step's run trigger (lib/triggers.js), from the workbook's path. */
   workbookTrigger(path: string): TriggerString;
+  tabs: WorkbookTabs;
 }
 
 // --- Models: what the view draws, plain data ---------------------------------------------------
 
-/** A step's script as its run card shows it: what it may do, and its source. */
+/** A page a step's card can open to the workbook's right. A null `url` is a blank browser tab. */
+export interface OpenPage {
+  label: string;
+  url: string | null;
+}
+
+/**
+ * A browser step's pages: what its card can open, and why it can't run on what shows to the
+ * workbook's right, or null when it can.
+ */
+export interface StepPages {
+  open: OpenPage[];
+  blocked: string | null;
+}
+
+/** A step's script as its run card shows it: what it may do, its source, and its pages if it uses the browser. */
 export interface ScriptModel {
   grants: { summary: string; detail: string; error: boolean };
   source: string;
+  pages?: StepPages;
 }
 
 /**
@@ -189,6 +228,8 @@ export type WorkbookModel =
 export interface WorkbookService {
   watchWorkbook(filePath: string, onModel: (model: WorkbookModel) => void): () => void;
   runStep(filePath: string, stepId: string): Promise<void>;
+  /** Opens the page of a step's `index`-th open button to the workbook's right. */
+  openPage(filePath: string, stepId: string, index: number): void;
   toggleTask(filePath: string, index: number, wasChecked: boolean): void;
   sendMessage(filePath: string, text: string, stepId?: string | null): boolean;
   openLink(filePath: string, href: string): void;

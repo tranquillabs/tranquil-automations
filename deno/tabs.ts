@@ -242,6 +242,9 @@ export const tabs = {
    * one web page showing in a pane (beside the script, say). With no web page showing, or more
    * than one, it fails rather than guess, and it never opens a tab: a script that works on a known
    * site names it with `tabs.find(url)` or `tabs.open(url)`.
+   *
+   * In a workbook step it is the tab showing to the workbook's right, and `find`, `all` and
+   * `open` stay in that pane.
    */
   async active(): Promise<Tab> {
     return new Tab(await hostCall((h) => h.tabs.active(), { capability: "tabs", grant: "tabs" }));
@@ -287,10 +290,14 @@ export const tabs = {
     });
   },
 
-  /** For url-triggered runs: the tab whose navigation triggered this script. */
+  /**
+   * The tab this run was started for. In a url-triggered run, the tab whose navigation triggered
+   * the script. In a workbook step, the tab showing to the workbook's right, as `active()` is.
+   */
   async triggered(): Promise<Tab> {
+    if (context.trigger.kind === "workbook") return await this.active();
     if (context.trigger.kind !== "url") {
-      throw new Error("tabs.triggered() is only available in url-triggered runs");
+      throw new Error("tabs.triggered() is only available in url-triggered runs and workbook steps");
     }
     return await this.find(context.trigger.url);
   },

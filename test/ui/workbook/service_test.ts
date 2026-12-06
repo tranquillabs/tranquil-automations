@@ -1,8 +1,11 @@
 // The workbook service (ui/workbook/service.ts, ADR-0030) with stand-ins for Pulsar and the run
 // manager: what a workbook draws as, running a step and the signed output it writes, "changed
-// since this run", messages, ticks, forged blocks, and refusing to write over unsaved edits.
+// since this run", messages, ticks, forged blocks, refusing to write over unsaved edits, and a
+// browser step's pages: what its card opens, and running only on a page its script may act on.
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@^1";
+import type { Webview } from "tranquil-automations/types/browser-pages.ts";
 import type { PermissionsModule } from "tranquil-automations/types/permissions.ts";
+import type { WorkbookTab } from "tranquil-automations/types/run-tab.ts";
 import type { RunTextModule } from "tranquil-automations/types/run-text.ts";
 import type { TriggersModule } from "tranquil-automations/types/triggers.ts";
 import { createWorkbookService } from "tranquil-automations/ui/workbook/service.ts";
@@ -12,6 +15,7 @@ import type {
   RunManagerLike,
   RunRecord,
   WorkbookModel,
+  WorkbookTabs,
 } from "tranquil-automations/ui/workbook/types/service.ts";
 
 /** A plain CommonJS module from lib/, evaluated directly, as permissions_test.ts does. */
@@ -47,17 +51,45 @@ const WORKBOOK = [
   "",
 ].join("\n");
 
-/**
- * A workbook, its script and a service with stand-ins. `hold` keeps the run going until `finish()`;
- * `refuse` has the run manager turn the run away, as it does on declined consent; `fail` has it
- * throw, as it does when it can't set a run up.
- */
-function setup(options: { modified?: boolean; hold?: boolean; refuse?: boolean; fail?: string } = {}) {
+/** A browser tab's webview showing `url`, as far as anything here reads one. */
+function webviewOn(url: string): Webview {
+  return {
+    isConnected: true,
+    partition: "",
+    getURL: () => url,
+    getWebContentsId: () => 1,
+    isLoading: () => false,
+    executeJavaScript: () => Promise.resolve(undefined),
+    capturePage: () => Promise.resolve({ toPNG: () => ({ toString: () => "" }) }),
+    reload() {},
+    focus() {},
+    remove() {},
+    addEventListener() {},
+    removeEventListener() {},
+  };
+}
+
+interface SetupOptions {
+  modified?: boolean;
+  /** Keeps the run going until `finish()`. */
+  hold?: boolean;
+  /** The run manager turns the run away, as it does on declined consent. */
+  refuse?: boolean;
+  /** The run manager throws this, as it does when it can't set a run up. */
+  fail?: string;
+  /** The script's permission header, after `// @permissions `. */
+  permissions?: string;
+  /** The step's run block info string, after `run hello`. */
+  runInfo?: string;
+}
+
+/** A workbook, its script and a service with stand-ins. `showRight(url)` puts a browser tab on `url` to the workbook's right (null: none). */
+function setup(options: SetupOptions = {}) {
   const dir = Deno.makeTempDirSync({ prefix: "workbook-service-" });
   Deno.mkdirSync(`${dir}/scripts`);
-  Deno.writeTextFileSync(`${dir}/scripts/hello.ts`, "// @permissions none\nconsole.log('hi');\n");
+  Deno.writeTextFileSync(`${dir}/scripts/hello.ts`, `// @permissions ${options.permissions ?? "none"}\nconsole.log('hi');\n`);
   const doc = `${dir}/try.workbook.md`;
-  Deno.writeTextFileSync(doc, WORKBOOK);
+  Deno.writeTextFileSync(doc, WORKBOOK.replace("run hello", `run hello${options.runInfo ? ` ${options.runInfo}` : ""}`));
   const notices: string[] = [];
   const editor: EditorLike = {
     getPath: () => doc,
@@ -81,12 +113,24 @@ function setup(options: { modified?: boolean; hold?: boolean; refuse?: boolean; 
     },
   };
   const runs: string[] = [];
+  const runTabs: (WorkbookTab | undefined)[] = [];
+  const right: { tab: WorkbookTab | null } = { tab: null };
+  const opened: (string | null)[] = [];
+  const tabs: WorkbookTabs = {
+    rightTab: () => (right.tab ? { url: right.tab.webview.getURL(), target: right.tab } : null),
+    open: (_filePath, url) => void opened.push(url),
+    onDidChange: () => ({ dispose() {} }),
+  };
+  const showRight = (url: string | null) => {
+    right.tab = url === null ? null : { webview: webviewOn(url), pane: { getItems: () => [], isDestroyed: () => false } };
+  };
   const onStart = new Set<(record: RunRecord) => void>();
   const gate = Promise.withResolvers<void>();
   if (!options.hold) gate.resolve();
   const runManager: RunManagerLike = {
-    run: ({ scriptPath, trigger }) => {
+    run: ({ scriptPath, trigger, tab }) => {
       runs.push(`${scriptPath} ${trigger}`);
+      runTabs.push(tab);
       if (options.fail) return Promise.reject(new Error(options.fail));
       if (options.refuse) {
         const refusal: RunRecord = { runId: "r", scriptPath, trigger, state: "cancelled", startedAt: 1_000 };
@@ -122,8 +166,9 @@ function setup(options: { modified?: boolean; hold?: boolean; refuse?: boolean; 
     parseHeader: perms.parseHeader,
     renderGrants: perms.renderGrants,
     workbookTrigger: triggers.workbookTrigger,
+    tabs,
   });
-  return { dir, doc, service, notices, runs, finish: gate.resolve };
+  return { dir, doc, service, notices, runs, runTabs, right, opened, showRight, finish: gate.resolve };
 }
 
 /** The model the service draws for the workbook right now. */
@@ -156,12 +201,14 @@ Deno.test("a workbook draws as Markdown with placeholders, and a model per block
   assert(run.kind === "run");
   assert(run.state.kind === "new", "it hasn't run yet");
   assertEquals(run.state.script.grants.summary, "no permissions");
+  assertEquals(run.state.script.pages, undefined, "no browser grant, so nothing to open or wait for");
 });
 
 Deno.test("Run writes a signed output under the step, and a changed script shows as changed", async () => {
-  const { service, doc, dir, runs } = setup();
+  const { service, doc, dir, runs, runTabs } = setup();
   await service.runStep(doc, "hello");
   assertEquals(runs, [`${dir}/scripts/hello.ts workbook:${doc}`]);
+  assertEquals(runTabs, [undefined], "no browser grant: it runs with nothing to its right, and is given no tab");
   const after = await drawn(service, doc);
   assertEquals(after.blocks.map((b) => b.kind), ["run", "output", "unverified"]);
   const output = after.blocks[1];
@@ -246,3 +293,87 @@ for (
     assertEquals(runs.length, 2);
   });
 }
+
+/** The step's pages as the service draws them now. */
+async function stepPages(service: ReturnType<typeof setup>["service"], doc: string) {
+  const state = await stepState(service, doc);
+  assert(state.kind !== "refused" && state.kind !== "running");
+  assert(state.script.pages, "a browser step has pages");
+  return state.script.pages;
+}
+
+// The browser's start page, as a blank tab shows it.
+const START_PAGE = "file:///Applications/Tranquil.app/tranquil-browser/resources/home.html?theme=dark";
+
+Deno.test("a browser step's card opens a page per site, and Run waits for one of them to the workbook's right", async () => {
+  const { service, doc, runs, runTabs, right, opened, showRight } = setup({
+    permissions: "tabs sites=example.com,*.shop.example",
+  });
+  const pages = await stepPages(service, doc);
+  assertEquals(pages.open, [
+    { label: "Open example.com", url: "https://example.com/" },
+    { label: "Open shop.example", url: "https://shop.example/" },
+  ]);
+  assertEquals(pages.blocked, "This step uses the browser. Open its page with the button above.");
+  await service.runStep(doc, "hello");
+
+  for (const url of [START_PAGE, "https://other.test/", "https://example.com.evil.test/"]) {
+    showRight(url);
+    assertEquals(
+      (await stepPages(service, doc)).blocked,
+      "This step works on example.com, *.shop.example. Open it with the button above.",
+      url,
+    );
+    await service.runStep(doc, "hello");
+  }
+  assertEquals(runs, [], "no run starts while the page to the right isn't one the step may act on");
+
+  showRight("https://www.shop.example/basket");
+  assertEquals((await stepPages(service, doc)).blocked, null);
+  await service.runStep(doc, "hello");
+  assertEquals(runs.length, 1);
+  assert(right.tab);
+  assertEquals(runTabs, [right.tab], "the run is given the tab to the right");
+
+  service.openPage(doc, "hello", 1);
+  service.openPage(doc, "hello", 7); // no such button
+  service.openPage(doc, "nope", 0); // no such step
+  assertEquals(opened, ["https://shop.example/"]);
+});
+
+Deno.test("with sites=*, the card opens a blank browser tab, and the step runs on any web page", async () => {
+  const { service, doc, runs, opened, showRight } = setup({ permissions: "forms sites=*" });
+  assertEquals((await stepPages(service, doc)).open, [{ label: "Open browser", url: null }]);
+  showRight(START_PAGE);
+  assertEquals((await stepPages(service, doc)).blocked, "This step works on any web page. Go to one in the tab to the right.");
+  service.openPage(doc, "hello", 0);
+  assertEquals(opened, [null]);
+  showRight("http://localhost:3000/orders.html");
+  assertEquals((await stepPages(service, doc)).blocked, null);
+  await service.runStep(doc, "hello");
+  assertEquals(runs.length, 1);
+});
+
+Deno.test("page= on the run block names the page the card opens, on one of the script's sites", async () => {
+  const page = "http://localhost:3000/new-customer.html";
+  const named = setup({ permissions: "tabs sites=localhost", runInfo: `page=${page}` });
+  assertEquals((await stepPages(named.service, named.doc)).open, [
+    { label: "Open localhost:3000/new-customer.html", url: page },
+  ]);
+  named.showRight(page);
+  assertEquals((await stepPages(named.service, named.doc)).blocked, null);
+
+  for (
+    const [runInfo, why] of [
+      ["page=https://evil.test/", "This step's page is on evil.test, and its script may act only on localhost."],
+      ["page=file:///etc/hosts", "This step's page= isn't a web address (http or https): file:///etc/hosts"],
+    ]
+  ) {
+    const off = setup({ permissions: "tabs sites=localhost", runInfo });
+    off.showRight("http://localhost:3000/");
+    assertEquals(await stepPages(off.service, off.doc), { open: [], blocked: why });
+    await off.service.runStep(off.doc, "hello");
+    off.service.openPage(off.doc, "hello", 0);
+    assertEquals([off.runs, off.opened], [[], []], "it opens nothing and can't run");
+  }
+});

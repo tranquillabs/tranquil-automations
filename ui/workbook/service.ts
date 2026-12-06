@@ -11,6 +11,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { classifyLink } from "../common/core.ts";
+import { ANY_SITE, sitesAllow, webURL } from "tranquil-automations/deno/sites.ts";
 import { readCapped, resolveInProject, writeDoc } from "./disk.ts";
 import * as format from "./format.ts";
 import { can, next } from "./run-machine.ts";
@@ -31,6 +32,7 @@ import type {
   RunState,
   ScriptModel,
   ServiceDeps,
+  StepPages,
   WorkbookModel,
   WorkbookService,
 } from "./types/service.ts";
@@ -156,6 +158,49 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
     return { abs: res.abs, text: read.text, truncated: read.truncated, hash: hashOf(read.text) };
   }
 
+  /**
+   * A browser step's pages: what its card can open to the workbook's right, and whether what
+   * shows there is a page the step may act on (the SDK's own rule, deno/sites.ts). Undefined for
+   * a step with no browser grant, which can make no browser call. The card opens the page the
+   * run block names with `page=`, which must be on one of the script's `sites=`; without it, one
+   * page per site, or a blank browser tab for `sites=*`.
+   */
+  function stepPages(filePath: string, block: Block, grants: Grants): StepPages | undefined {
+    if (!grants.tabs) return undefined;
+    const sites = grants.sites ?? [];
+    const anySite = sites.includes(ANY_SITE);
+    let open: StepPages["open"];
+    const named = block.attrs.page;
+    if (named !== undefined) {
+      const page = webURL(named);
+      if (!page) {
+        return { open: [], blocked: `This step's page= isn't a web address (http or https): ${named}` };
+      }
+      if (!sitesAllow(sites, page.href)) {
+        return {
+          open: [],
+          blocked: `This step's page is on ${page.hostname}, and its script may act only on ${sites.join(", ")}.`,
+        };
+      }
+      open = [{ label: `Open ${page.host}${page.pathname === "/" ? "" : page.pathname}`, url: page.href }];
+    } else if (anySite) {
+      open = [{ label: "Open browser", url: null }];
+    } else {
+      // `*.example.com` includes example.com itself, which is the page to start from.
+      open = sites.map((site) => site.startsWith("*.") ? site.slice(2) : site)
+        .map((host) => ({ label: `Open ${host}`, url: `https://${host}/` }));
+    }
+    const right = deps.tabs.rightTab(filePath);
+    if (!right) return { open, blocked: "This step uses the browser. Open its page with the button above." };
+    if (sitesAllow(sites, right.url)) return { open, blocked: null };
+    return {
+      open,
+      blocked: anySite
+        ? "This step works on any web page. Go to one in the tab to the right."
+        : `This step works on ${sites.join(", ")}. Open it with the button above.`,
+    };
+  }
+
   // A step: its script, what it may do, its source, and where it stands (StepState). A step that
   // can't run says so even mid-run (its script was deleted, say); a step in a run shows its phase;
   // otherwise its last output says whether the script changed since.
@@ -170,13 +215,15 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
     if (read.abs) watch.add(read.abs);
     if (read.refused !== undefined) return { ...run, state: { kind: "refused", reason: read.refused } };
     let grants: ScriptModel["grants"];
+    let pages: StepPages | undefined;
     try {
       const g = deps.parseHeader(read.text).grants;
       grants = { summary: grantSummary(g), detail: deps.renderGrants(g).join("\n"), error: false };
+      pages = stepPages(filePath, block, g);
     } catch (e) {
       grants = { summary: "no valid permission header", detail: messageOf(e), error: true };
     }
-    const script: ScriptModel = { grants, source: read.text + (read.truncated ? CUT_NOTE : "") };
+    const script: ScriptModel = { grants, source: read.text + (read.truncated ? CUT_NOTE : ""), pages };
     const phase = block.id === undefined ? "idle" : phaseOf(runKey(filePath, block.id));
     if (phase !== "idle") return { ...run, state: { kind: "running", phase, script } };
     const last = block.id ? outputs.get(block.id) : undefined;
@@ -343,6 +390,8 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
     subscriptions.push(pulsar.workspace.observeTextEditors((editor) => {
       if (editor.getPath() === filePath) subscriptions.push(editor.onDidChangeModified(later));
     }));
+    // A browser step's Run follows the page showing to the workbook's right.
+    subscriptions.push(deps.tabs.onDidChange(later));
 
     // The first draw comes just after this returns, outside the caller's own update.
     queueMicrotask(draw);
@@ -391,6 +440,43 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
     return format.blockText(kind, id, { ...present, sig }, text);
   }
 
+  /** A step's run block as the workbook holds it now, or null (with a notice) when it can't be read. */
+  function stepBlock(filePath: string, stepId: string): Block | null {
+    let text: string;
+    try {
+      text = fs.readFileSync(filePath, "utf8");
+    } catch (e) {
+      pulsar.notifications.addError("Couldn't read the workbook", {
+        detail: messageOf(e),
+        dismissable: true,
+      });
+      return null;
+    }
+    return format.parseDoc(text).blocks.find((b) => b.kind === "run" && b.id === stepId) ?? null;
+  }
+
+  /** A step's pages as they stand now; undefined too for a header that doesn't parse. */
+  function pagesNow(filePath: string, block: Block, source: string): StepPages | undefined {
+    try {
+      return stepPages(filePath, block, deps.parseHeader(source).grants);
+    } catch {
+      return undefined; // the run manager refuses a bad header, and says why
+    }
+  }
+
+  /**
+   * Opens the page of a step's `index`-th open button to the workbook's right. The page is read
+   * again from the workbook and the script, never taken from the view.
+   */
+  function openPage(filePath: string, stepId: string, index: number): void {
+    const block = stepBlock(filePath, stepId);
+    if (!block) return;
+    const script = stepScript(filePath, block);
+    if (script.refused !== undefined) return;
+    const page = pagesNow(filePath, block, script.text)?.open[index];
+    if (page) deps.tabs.open(filePath, page.url);
+  }
+
   /**
    * Runs a step, as the person who clicked Run, and writes its signed output under it. The
    * script's hash is taken now, so the output records the version that ran. Each stage sends the
@@ -401,20 +487,15 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
     const k = runKey(filePath, stepId);
     const runManager = deps.runManager();
     if (!can(phaseOf(k), "run") || !runManager || locked(filePath)) return;
-    let text: string;
-    try {
-      text = fs.readFileSync(filePath, "utf8");
-    } catch (e) {
-      pulsar.notifications.addError("Couldn't read the workbook", {
-        detail: messageOf(e),
-        dismissable: true,
-      });
-      return;
-    }
-    const block = format.parseDoc(text).blocks.find((b) => b.kind === "run" && b.id === stepId);
+    const block = stepBlock(filePath, stepId);
     if (!block || !block.path) return;
     const script = stepScript(filePath, block);
     if (script.refused !== undefined) return;
+    // A browser step runs on the tab showing to the workbook's right, and only when its page is
+    // one the script may act on.
+    const pages = pagesNow(filePath, block, script.text);
+    if (pages?.blocked) return;
+    const tab = pages ? deps.tabs.rightTab(filePath)?.target : undefined;
 
     advance(filePath, k, "run");
     const trigger = deps.workbookTrigger(filePath);
@@ -432,7 +513,7 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
     let record: RunRecord | null = null;
     let failure: string | null = null;
     try {
-      runId = await runManager.run({ scriptPath: script.abs, trigger });
+      runId = await runManager.run({ scriptPath: script.abs, trigger, tab });
     } catch (e) {
       failure = messageOf(e);
     } finally {
@@ -497,5 +578,5 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
     }
   }
 
-  return { watchWorkbook, runStep, toggleTask, sendMessage, openLink };
+  return { watchWorkbook, runStep, openPage, toggleTask, sendMessage, openLink };
 }

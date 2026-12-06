@@ -3,7 +3,7 @@
 // CommonJS directly rather than through Node's loader.
 import { assert, assertEquals, assertThrows } from "jsr:@std/assert@^1";
 import { CAPABILITIES, IMPLIES } from "tranquil-automations/deno/grants.ts";
-import { ANY_SITE } from "tranquil-automations/deno/guard.ts";
+import { ANY_SITE } from "tranquil-automations/deno/sites.ts";
 
 /** What lib/permissions.js exports, as far as these tests use it. */
 type Grants = Record<string, boolean | string[]> & { sites: string[]; declaredCapabilities: string[] };
@@ -28,7 +28,7 @@ const { parseHeader, canonicalGrants, renderGrants, hasGrants, pageApiUse } = mo
 Deno.test("the runner's grant names and implications match the SDK's typed list (deno/grants.ts)", () => {
   assertEquals([...mod.exports.CAPABILITY_KEYS].sort(), [...CAPABILITIES].sort());
   assertEquals(mod.exports.IMPLIES, IMPLIES);
-  assertEquals(mod.exports.ANY_SITE, ANY_SITE, "sites=* reads the same in the runner and the SDK (deno/guard.ts)");
+  assertEquals(mod.exports.ANY_SITE, ANY_SITE, "sites=* reads the same in the runner and the SDK (deno/sites.ts)");
 });
 
 Deno.test("every header the README shows is one the runner accepts", () => {

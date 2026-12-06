@@ -6,9 +6,7 @@
 import { FieldError } from "./forms/types.ts";
 import { heldGrants } from "./grants.ts";
 import { runEnv } from "./run-env.ts";
-
-/** `sites=*`: any web page. The runner reads it the same way (lib/permissions.js). */
-export const ANY_SITE = "*";
+import { sitesAllow, webURL } from "./sites.ts";
 
 /**
  * Host patterns from `@permissions sites=…`: exact hosts, or `*.example.com` (which also matches
@@ -36,20 +34,6 @@ export function submitNeeds(): "the submit permission" | "a yes from ui.confirm"
 export const canSubmit = () => submitNeeds() === null;
 
 /**
- * `url` parsed, when it is a web page's (http or https); null for anything else. The SDK's copy of
- * tranquil-browser's isWebURL (lib/pages.js), held to it by tranquil-test-suite's
- * lint/browser_contract_test.ts.
- */
-export function webURL(url: string): URL | null {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Whether a script may act on a page at `url`: only a web page (http or https) on one of its
  * `sites=`, any web page with `sites=*`, and none with no `sites=` (the runner refuses such a
  * script before it runs; this holds even if that check were bypassed). The browser also shows
@@ -57,15 +41,7 @@ export function webURL(url: string): URL | null {
  * `file:` page would let it read files its `read=` grant doesn't cover.
  */
 export function siteAllowed(url: string): boolean {
-  const parsed = webURL(url);
-  if (!parsed) return false;
-  const sites = allowedSites();
-  if (sites.includes(ANY_SITE)) return true;
-  const host = parsed.hostname.toLowerCase();
-  return sites.some((p) => {
-    const pattern = p.toLowerCase();
-    return pattern.startsWith("*.") ? host === pattern.slice(2) || host.endsWith(pattern.slice(1)) : host === pattern;
-  });
+  return sitesAllow(allowedSites(), url);
 }
 
 /**

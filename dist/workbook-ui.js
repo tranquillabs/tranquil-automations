@@ -21406,7 +21406,7 @@ function workbookPane(saved, { service, composer, css, deserializer, themeMode }
 		className: "tranquil-workbook",
 		uri: filePath,
 		title: filePath.split(/[\\/]/).pop(),
-		iconName: "checklist",
+		iconName: "workbook",
 		allowedLocations: ["center", "right"],
 		serialize: (state) => ({
 			deserializer,

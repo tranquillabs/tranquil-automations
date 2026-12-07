@@ -20,7 +20,8 @@ export function workbookPane(saved, { service, composer, css, deserializer, them
     className: "tranquil-workbook",
     uri: filePath,
     title: filePath.split(/[\\/]/).pop(),
-    iconName: "checklist",
+    // The checklist a workbook's file has in the tree view (tranquil-theme-icons draws both).
+    iconName: "workbook",
     allowedLocations: ["center", "right"],
     serialize: (state) => ({ deserializer, filePath, ...state }),
     slots: { composer: composer.element },

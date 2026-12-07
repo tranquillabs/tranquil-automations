@@ -3,6 +3,7 @@
 // scripts can pass it to fetch/delay or check it between steps.
 import { runEnv } from "./run-env.ts";
 import type { Trigger, TriggerReaders, ValuedTriggerKind } from "./types/context.ts";
+import { workbookName } from "./workbook-file.ts";
 
 export type { Trigger };
 
@@ -10,7 +11,7 @@ export type { Trigger };
 const READERS: TriggerReaders = {
   command: (name) => ({ kind: "command", name }),
   url: (url) => ({ kind: "url", url }),
-  workbook: (path) => ({ kind: "workbook", path, folder: path.replace(/\.workbook\.md$/, "") }),
+  workbook: (path) => ({ kind: "workbook", path, folder: workbookName(path) }),
 };
 
 const isValued = (kind: string): kind is ValuedTriggerKind => Object.hasOwn(READERS, kind);

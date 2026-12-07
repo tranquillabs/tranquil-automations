@@ -12,11 +12,20 @@ import fs from "node:fs";
 import path from "node:path";
 import { classifyLink } from "../common/core.ts";
 import { ANY_SITE, sitesAllow, webURL } from "tranquil-automations/deno/sites.ts";
-import { readCapped, resolveInProject, writeDoc } from "./disk.ts";
+import { workbookName } from "tranquil-automations/deno/workbook-file.ts";
+import {
+  createWorkbook as makeWorkbook,
+  findTemplates,
+  hashOf,
+  messageOf,
+  readCapped,
+  resolveInProject,
+  writeDoc,
+} from "./disk.ts";
 import * as format from "./format.ts";
 import { can, next } from "./run-machine.ts";
 import * as signatures from "./signatures.ts";
-import type { Block, BlockAttrs } from "./types/format.ts";
+import type { Block, BlockAttrs, Doc } from "./types/format.ts";
 import type { Resolved } from "./types/disk.ts";
 import type { ActivePhase, RunEvent, RunPhase } from "./types/run-machine.ts";
 import type { Question, RunPrompts } from "tranquil-automations/types/run-prompts.ts";
@@ -27,6 +36,7 @@ import type {
   FileModel,
   Grants,
   NoticeModel,
+  OriginModel,
   OutputModel,
   OutputState,
   RunModel,
@@ -35,6 +45,7 @@ import type {
   ScriptModel,
   ServiceDeps,
   StepPages,
+  TemplateEntry,
   WorkbookModel,
   WorkbookService,
 } from "./types/service.ts";
@@ -61,8 +72,6 @@ function outputState(raw: string, labels: Readonly<Record<RunState, string>>): O
   return isRunState(raw) ? raw : null;
 }
 
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
 function timeOf(ms: number): string {
   return new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }
@@ -85,9 +94,6 @@ function grantSummary(grants: Grants): string {
   if (grants.clipboard) parts.push("uses the clipboard");
   return parts.length ? parts.join(" · ") : "no permissions";
 }
-
-/** A script's hash as outputs record it: the first 16 hex characters of its SHA-256. */
-const hashOf = (text: string) => crypto.createHash("sha256").update(text).digest("hex").slice(0, 16);
 
 const firstLine = (text: string) => (String(text).split("\n").find((l) => l.trim()) || "").trim();
 
@@ -260,13 +266,15 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
   }
 
   // A step: its script, what it may do, its source, and where it stands (StepState). A step that
-  // can't run says so even mid-run (its script was deleted, say); a step in a run shows its phase;
-  // otherwise its last output says whether the script changed since.
+  // can't run says so even mid-run (its script was deleted, say); a template's step shows what it
+  // would run, and no pages, since it never runs; a step in a run shows its phase; otherwise its
+  // last output says whether the script changed since.
   function runModel(
     filePath: string,
     block: Block,
     outputs: Map<string, Block>,
     watch: Set<string>,
+    template: boolean,
   ): RunModel {
     const now = block.id === undefined ? undefined : live.get(runKey(filePath, block.id));
     const run = {
@@ -285,11 +293,12 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
     try {
       const g = deps.parseHeader(read.text).grants;
       grants = { summary: grantSummary(g), detail: deps.renderGrants(g).join("\n"), error: false };
-      pages = stepPages(filePath, block, g);
+      if (!template) pages = stepPages(filePath, block, g);
     } catch (e) {
       grants = { summary: "no valid permission header", detail: messageOf(e), error: true };
     }
     const script: ScriptModel = { grants, source: read.text + (read.truncated ? CUT_NOTE : ""), pages };
+    if (template) return { ...run, state: { kind: "template", script } };
     const phase = block.id === undefined ? "idle" : phaseOf(runKey(filePath, block.id));
     if (phase !== "idle") return { ...run, state: { kind: "running", phase, script } };
     const last = block.id ? outputs.get(block.id) : undefined;
@@ -323,10 +332,12 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
     outputs: Map<string, Block>;
     watch: Set<string>;
     newestThread: Set<number>;
+    /** The workbook is a template, whose steps don't run. */
+    template: boolean;
   }
 
   function blockModel(filePath: string, block: Block, index: number, ctx: DrawContext): BlockModel {
-    if (block.kind === "run") return runModel(filePath, block, ctx.outputs, ctx.watch);
+    if (block.kind === "run") return runModel(filePath, block, ctx.outputs, ctx.watch, ctx.template);
     if (block.kind === "file") return fileModel(filePath, block, ctx.watch);
     const at = Date.parse(block.attrs.at || "");
     const time = Number.isNaN(at) ? "" : timeOf(at);
@@ -371,6 +382,24 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
     };
   }
 
+  /**
+   * The template a workbook says it was made from (`from:` and `from-hash:`), and whether that
+   * template is still as it was. The template joins the files whose change redraws the workbook.
+   */
+  function originOf(filePath: string, doc: Doc, watch: Set<string>): OriginModel | null {
+    const origin = format.originOf(doc);
+    if (!origin) return null;
+    const name = workbookName(path.basename(origin.path));
+    const res = resolve(filePath, origin.path);
+    if (!res.ok) return { name, state: "missing" };
+    watch.add(res.abs);
+    try {
+      return { name, state: hashOf(fs.readFileSync(res.abs, "utf8")) === origin.hash ? "unchanged" : "changed" };
+    } catch {
+      return { name, state: "missing" };
+    }
+  }
+
   /** What the view draws for a workbook, and every file whose change should redraw it. */
   function readWorkbook(filePath: string): { model: WorkbookModel; watch: Set<string> } {
     const title = path.basename(filePath);
@@ -396,17 +425,28 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
       newestThread.add(lastMessage);
       if (doc.blocks[lastMessage + 1]?.kind === "reply") newestThread.add(lastMessage + 1);
     }
-    const ctx: DrawContext = { outputs, watch, newestThread };
+    const template = format.templateOf(doc);
+    const ctx: DrawContext = { outputs, watch, newestThread, template: template !== null };
     const nonce = crypto.randomBytes(8).toString("hex");
     return {
       model: {
         title: doc.title || title,
-        warnings: doc.warnings,
+        warnings: [...doc.warnings, ...(template?.problems ?? []).map((problem) => `template: ${problem}`)],
         locked: isLocked,
         tasks: doc.tasks.map((t) => t.checked),
         markdown: format.renderSource(text, doc, nonce),
         nonce,
         blocks: doc.blocks.map((b, i) => blockModel(filePath, b, i, ctx)),
+        template: template && {
+          inputs: template.inputs.map(({ id, label, required, choices, default: preset }) => ({
+            id,
+            label,
+            required,
+            value: preset || choices[0] || "",
+            choices,
+          })),
+        },
+        origin: template ? null : originOf(filePath, doc, watch),
       },
       watch,
     };
@@ -475,7 +515,10 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
     };
   }
 
-  /** Writes an edit to the workbook, or says why it can't. Returns whether it was written. */
+  /**
+   * Writes an edit to the workbook, or says why it can't. Returns whether it was written. A
+   * template is left as it is, whatever asked: workbooks are made from it, and it records nothing.
+   */
   function write(filePath: string, edit: (text: string) => string | null): boolean {
     if (locked(filePath)) {
       pulsar.notifications.addWarning("Save or discard the workbook's unsaved changes first", {
@@ -485,14 +528,18 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
       });
       return false;
     }
-    const result = writeDoc(filePath, edit);
+    let template = false;
+    const result = writeDoc(filePath, (text) => {
+      template = format.isTemplate(format.parseDoc(text));
+      return template ? null : edit(text);
+    });
     if (!result.ok) {
       pulsar.notifications.addError("Couldn't write the workbook", {
         detail: result.reason,
         dismissable: true,
       });
     }
-    return result.ok;
+    return result.ok && !template;
   }
 
   /** A signed block's text. */
@@ -510,7 +557,10 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
     return format.blockText(kind, id, { ...present, sig }, text);
   }
 
-  /** A step's run block as the workbook holds it now, or null (with a notice) when it can't be read. */
+  /**
+   * A step's run block as the workbook holds it now, or null: with a notice when the workbook
+   * can't be read, and without one for a template, whose steps don't run or open pages.
+   */
   function stepBlock(filePath: string, stepId: string): Block | null {
     let text: string;
     try {
@@ -522,7 +572,9 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
       });
       return null;
     }
-    return format.parseDoc(text).blocks.find((b) => b.kind === "run" && b.id === stepId) ?? null;
+    const doc = format.parseDoc(text);
+    if (format.isTemplate(doc)) return null;
+    return doc.blocks.find((b) => b.kind === "run" && b.id === stepId) ?? null;
   }
 
   /** A step's pages as they stand now; undefined too for a header that doesn't parse. */
@@ -658,5 +710,53 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
     }
   }
 
-  return { watchWorkbook, runStep, openPage, answerPrompt, toggleTask, sendMessage, openLink };
+  /**
+   * Makes a workbook from the template at `filePath` and opens it, which shows it as a workbook
+   * (Agent mode). The template is read from disk, so one with unsaved changes in an editor is
+   * turned away. Resolves to why it couldn't be made, or null.
+   */
+  async function createWorkbook(filePath: string, answers: Record<string, string>): Promise<string | null> {
+    if (locked(filePath)) return "Save or discard the template's unsaved changes first.";
+    const [root] = pulsar.project.relativizePath(filePath);
+    const made = makeWorkbook(root || path.dirname(filePath), filePath, answers, new Date());
+    if (!made.ok) return made.reason;
+    await pulsar.workspace.open(made.path);
+    return null;
+  }
+
+  /** Opens the template a workbook was made from. Which one is read from the workbook, never the view. */
+  function openTemplate(filePath: string): void {
+    let origin: ReturnType<typeof format.originOf>;
+    try {
+      origin = format.originOf(format.parseDoc(fs.readFileSync(filePath, "utf8")));
+    } catch {
+      return; // the view says the workbook can't be read
+    }
+    const res = resolve(filePath, origin?.path);
+    if (res.ok) pulsar.workspace.open(res.abs);
+    else pulsar.notifications.addWarning("Can't open the template", { detail: res.reason, dismissable: true });
+  }
+
+  /** The templates in the project's folders, for Workbook: New to list. */
+  async function templates(): Promise<TemplateEntry[]> {
+    const found = await findTemplates(pulsar.project.getPaths());
+    return found.map((file) => ({
+      path: file,
+      name: workbookName(path.basename(file)),
+      relative: pulsar.project.relativizePath(file)[1],
+    }));
+  }
+
+  return {
+    watchWorkbook,
+    runStep,
+    openPage,
+    answerPrompt,
+    toggleTask,
+    sendMessage,
+    openLink,
+    createWorkbook,
+    openTemplate,
+    templates,
+  };
 }

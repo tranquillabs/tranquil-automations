@@ -1,0 +1,26 @@
+{
+  // How the editor checks the plain JavaScript in ui/ (the shared mount and pane adapter, and
+  // each feature's entry file): strictly, against JSDoc types. Not a build: Vite builds ui/, and
+  // nothing reads this but the editor. The TypeScript these files import is checked by Deno, in
+  // the package's tests; it is read here only for its types.
+  //   - a `.svelte` import gets the general component type Svelte's own types declare for it;
+  //   - Node's types come from the app (tranquil-client), which installs them; ui/ doesn't.
+  "compilerOptions": {
+    "checkJs": true,
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["svelte", "node"],
+    "typeRoots": ["../../tranquil-client/node_modules/@types", "./node_modules"],
+    "skipLibCheck": true,
+    "maxNodeModuleJsDepth": 0,
+    "paths": {
+      "tranquil-automations/*": ["../*"]
+    }
+  },
+  "include": ["common/**/*.js", "workbook/**/*.js"]
+}

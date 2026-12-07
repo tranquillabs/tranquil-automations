@@ -27,30 +27,6 @@ node_fs = __toESM$1(node_fs, 1);
 let node_path = require("node:path");
 node_path = __toESM$1(node_path, 1);
 let node_buffer = require("node:buffer");
-// common/links.ts
-function classifyLink(href) {
-	const h = String(href || "").trim();
-	if (/^https?:\/\//i.test(h)) return {
-		kind: "web",
-		url: h
-	};
-	if (h === "" || h.startsWith("#") || h.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(h)) return { kind: "inert" };
-	try {
-		return {
-			kind: "relative",
-			path: decodeURI(h.split("#")[0])
-		};
-	} catch {
-		return { kind: "inert" };
-	}
-}
-// node_modules/.deno/svelte@5.57.3/node_modules/svelte/src/internal/disclose-version.js
-if (typeof window !== "undefined") ((window.__svelte ??= {}).v ??= /* @__PURE__ */ new Set()).add("5");
-// node_modules/.deno/svelte@5.57.3/node_modules/svelte/src/constants.js
-var HYDRATION_ERROR = {};
-var UNINITIALIZED = Symbol("uninitialized");
-var NAMESPACE_HTML = "http://www.w3.org/1999/xhtml";
-var NAMESPACE_SVG = "http://www.w3.org/2000/svg";
 // node_modules/.deno/svelte@5.57.3/node_modules/svelte/src/internal/shared/utils.js
 var is_array = Array.isArray;
 var index_of = Array.prototype.indexOf;
@@ -155,6 +131,11 @@ var STALE_REACTION = new class StaleReactionError extends Error {
 	message = "The reaction that called `getAbortSignal()` was re-run or destroyed";
 }();
 var IS_XHTML = !!globalThis.document?.contentType && /* @__PURE__ */ globalThis.document.contentType.includes("xml");
+// node_modules/.deno/svelte@5.57.3/node_modules/svelte/src/constants.js
+var HYDRATION_ERROR = {};
+var UNINITIALIZED = Symbol("uninitialized");
+var NAMESPACE_HTML = "http://www.w3.org/1999/xhtml";
+var NAMESPACE_SVG = "http://www.w3.org/2000/svg";
 /**
 * Reading a derived belonging to a now-destroyed effect may result in stale values
 */
@@ -2938,6 +2919,135 @@ function untrack(fn) {
 		untracking = previous_untracking;
 	}
 }
+// node_modules/.deno/svelte@5.57.3/node_modules/svelte/src/utils.js
+/**
+* @param {string} name
+*/
+function is_capture_event(name) {
+	return name.endsWith("capture") && name !== "gotpointercapture" && name !== "lostpointercapture";
+}
+/** List of Element events that will be delegated */
+var DELEGATED_EVENTS = [
+	"beforeinput",
+	"click",
+	"change",
+	"dblclick",
+	"contextmenu",
+	"focusin",
+	"focusout",
+	"input",
+	"keydown",
+	"keyup",
+	"mousedown",
+	"mousemove",
+	"mouseout",
+	"mouseover",
+	"mouseup",
+	"pointerdown",
+	"pointermove",
+	"pointerout",
+	"pointerover",
+	"pointerup",
+	"touchend",
+	"touchmove",
+	"touchstart"
+];
+/**
+* Returns `true` if `event_name` is a delegated event
+* @param {string} event_name
+*/
+function can_delegate_event(event_name) {
+	return DELEGATED_EVENTS.includes(event_name);
+}
+/**
+* Attributes that are boolean, i.e. they are present or not present.
+*/
+var DOM_BOOLEAN_ATTRIBUTES = [
+	"allowfullscreen",
+	"async",
+	"autofocus",
+	"autoplay",
+	"checked",
+	"controls",
+	"default",
+	"disabled",
+	"formnovalidate",
+	"indeterminate",
+	"inert",
+	"ismap",
+	"loop",
+	"multiple",
+	"muted",
+	"nomodule",
+	"novalidate",
+	"open",
+	"playsinline",
+	"readonly",
+	"required",
+	"reversed",
+	"seamless",
+	"selected",
+	"webkitdirectory",
+	"defer",
+	"disablepictureinpicture",
+	"disableremoteplayback"
+];
+/**
+* @type {Record<string, string>}
+* List of attribute names that should be aliased to their property names
+* because they behave differently between setting them as an attribute and
+* setting them as a property.
+*/
+var ATTRIBUTE_ALIASES = {
+	formnovalidate: "formNoValidate",
+	ismap: "isMap",
+	nomodule: "noModule",
+	playsinline: "playsInline",
+	readonly: "readOnly",
+	defaultvalue: "defaultValue",
+	defaultchecked: "defaultChecked",
+	srcobject: "srcObject",
+	novalidate: "noValidate",
+	allowfullscreen: "allowFullscreen",
+	disablepictureinpicture: "disablePictureInPicture",
+	disableremoteplayback: "disableRemotePlayback"
+};
+/**
+* @param {string} name
+*/
+function normalize_attribute(name) {
+	name = name.toLowerCase();
+	return ATTRIBUTE_ALIASES[name] ?? name;
+}
+[...DOM_BOOLEAN_ATTRIBUTES];
+/**
+* Subset of delegated events which should be passive by default.
+* These two are already passive via browser defaults on window, document and body.
+* But since
+* - we're delegating them
+* - they happen often
+* - they apply to mobile which is generally less performant
+* we're marking them as passive by default for other elements, too.
+*/
+var PASSIVE_EVENTS = ["touchstart", "touchmove"];
+/**
+* Returns `true` if `name` is a passive event
+* @param {string} name
+*/
+function is_passive_event(name) {
+	return PASSIVE_EVENTS.includes(name);
+}
+/** List of elements that require raw contents and should not have SSR comments put in them */
+var RAW_TEXT_ELEMENTS = [
+	"textarea",
+	"script",
+	"style",
+	"title"
+];
+/** @param {string} name */
+function is_raw_text_element(name) {
+	return RAW_TEXT_ELEMENTS.includes(name);
+}
 // node_modules/.deno/svelte@5.57.3/node_modules/svelte/src/internal/client/dom/elements/events.js
 /**
 * Used on elements, as a map of event type -> event handler,
@@ -3204,135 +3314,6 @@ function append(anchor, dom) {
 	}
 	if (anchor === null) return;
 	anchor.before(dom);
-}
-// node_modules/.deno/svelte@5.57.3/node_modules/svelte/src/utils.js
-/**
-* @param {string} name
-*/
-function is_capture_event(name) {
-	return name.endsWith("capture") && name !== "gotpointercapture" && name !== "lostpointercapture";
-}
-/** List of Element events that will be delegated */
-var DELEGATED_EVENTS = [
-	"beforeinput",
-	"click",
-	"change",
-	"dblclick",
-	"contextmenu",
-	"focusin",
-	"focusout",
-	"input",
-	"keydown",
-	"keyup",
-	"mousedown",
-	"mousemove",
-	"mouseout",
-	"mouseover",
-	"mouseup",
-	"pointerdown",
-	"pointermove",
-	"pointerout",
-	"pointerover",
-	"pointerup",
-	"touchend",
-	"touchmove",
-	"touchstart"
-];
-/**
-* Returns `true` if `event_name` is a delegated event
-* @param {string} event_name
-*/
-function can_delegate_event(event_name) {
-	return DELEGATED_EVENTS.includes(event_name);
-}
-/**
-* Attributes that are boolean, i.e. they are present or not present.
-*/
-var DOM_BOOLEAN_ATTRIBUTES = [
-	"allowfullscreen",
-	"async",
-	"autofocus",
-	"autoplay",
-	"checked",
-	"controls",
-	"default",
-	"disabled",
-	"formnovalidate",
-	"indeterminate",
-	"inert",
-	"ismap",
-	"loop",
-	"multiple",
-	"muted",
-	"nomodule",
-	"novalidate",
-	"open",
-	"playsinline",
-	"readonly",
-	"required",
-	"reversed",
-	"seamless",
-	"selected",
-	"webkitdirectory",
-	"defer",
-	"disablepictureinpicture",
-	"disableremoteplayback"
-];
-/**
-* @type {Record<string, string>}
-* List of attribute names that should be aliased to their property names
-* because they behave differently between setting them as an attribute and
-* setting them as a property.
-*/
-var ATTRIBUTE_ALIASES = {
-	formnovalidate: "formNoValidate",
-	ismap: "isMap",
-	nomodule: "noModule",
-	playsinline: "playsInline",
-	readonly: "readOnly",
-	defaultvalue: "defaultValue",
-	defaultchecked: "defaultChecked",
-	srcobject: "srcObject",
-	novalidate: "noValidate",
-	allowfullscreen: "allowFullscreen",
-	disablepictureinpicture: "disablePictureInPicture",
-	disableremoteplayback: "disableRemotePlayback"
-};
-/**
-* @param {string} name
-*/
-function normalize_attribute(name) {
-	name = name.toLowerCase();
-	return ATTRIBUTE_ALIASES[name] ?? name;
-}
-[...DOM_BOOLEAN_ATTRIBUTES];
-/**
-* Subset of delegated events which should be passive by default.
-* These two are already passive via browser defaults on window, document and body.
-* But since
-* - we're delegating them
-* - they happen often
-* - they apply to mobile which is generally less performant
-* we're marking them as passive by default for other elements, too.
-*/
-var PASSIVE_EVENTS = ["touchstart", "touchmove"];
-/**
-* Returns `true` if `name` is a passive event
-* @param {string} name
-*/
-function is_passive_event(name) {
-	return PASSIVE_EVENTS.includes(name);
-}
-/** List of elements that require raw contents and should not have SSR comments put in them */
-var RAW_TEXT_ELEMENTS = [
-	"textarea",
-	"script",
-	"style",
-	"title"
-];
-/** @param {string} name */
-function is_raw_text_element(name) {
-	return RAW_TEXT_ELEMENTS.includes(name);
 }
 // node_modules/.deno/svelte@5.57.3/node_modules/svelte/src/reactivity/create-subscriber.js
 /**
@@ -3810,7 +3791,7 @@ function mount(component, options) {
 	return _mount(component, options);
 }
 /** @type {Map<EventTarget, Map<string, number>>} */
-var listeners = /* @__PURE__ */ new Map();
+var listeners$1 = /* @__PURE__ */ new Map();
 /**
 * @template {Record<string, any>} Exports
 * @param {ComponentType<SvelteComponent<any>> | Component<any>} Component
@@ -3850,10 +3831,10 @@ function _mount(Component, { target, anchor, props = {}, events, context, intro 
 				registered_events.add(event_name);
 				var passive = is_passive_event(event_name);
 				for (const node of [target, document]) {
-					var counts = listeners.get(node);
+					var counts = listeners$1.get(node);
 					if (counts === void 0) {
 						counts = /* @__PURE__ */ new Map();
-						listeners.set(node, counts);
+						listeners$1.set(node, counts);
 					}
 					var count = counts.get(event_name);
 					if (count === void 0) {
@@ -3867,12 +3848,12 @@ function _mount(Component, { target, anchor, props = {}, events, context, intro 
 		root_event_handles.add(event_handle);
 		return () => {
 			for (var event_name of registered_events) for (const node of [target, document]) {
-				var counts = listeners.get(node);
+				var counts = listeners$1.get(node);
 				var count = counts.get(event_name);
 				if (--count == 0) {
 					node.removeEventListener(event_name, handle_event_propagation);
 					counts.delete(event_name);
-					if (counts.size === 0) listeners.delete(node);
+					if (counts.size === 0) listeners$1.delete(node);
 				} else counts.set(event_name, count);
 			}
 			root_event_handles.delete(event_handle);
@@ -4062,24 +4043,6 @@ var BranchManager = class {
 		}
 	}
 };
-// node_modules/.deno/svelte@5.57.3/node_modules/svelte/src/internal/client/dom/blocks/snippet.js
-/** @import { Snippet } from 'svelte' */
-/** @import { TemplateNode } from '#client' */
-/** @import { Getters } from '#shared' */
-/**
-* @template {(node: TemplateNode, ...args: any[]) => void} SnippetFn
-* @param {TemplateNode} node
-* @param {() => SnippetFn | null | undefined} get_snippet
-* @param {(() => any)[]} args
-* @returns {void}
-*/
-function snippet(node, get_snippet, ...args) {
-	var branches = new BranchManager(node);
-	block(() => {
-		const snippet = get_snippet() ?? null;
-		branches.ensure(snippet, snippet && ((anchor) => snippet(anchor, ...args)));
-	}, EFFECT_TRANSPARENT);
-}
 // node_modules/.deno/svelte@5.57.3/node_modules/svelte/src/internal/client/dom/blocks/if.js
 /** @import { TemplateNode } from '#client' */
 /**
@@ -4539,6 +4502,24 @@ function link$2(state, prev, next) {
 	else prev.next = next;
 	if (next === null) state.effect.last = prev;
 	else next.prev = prev;
+}
+// node_modules/.deno/svelte@5.57.3/node_modules/svelte/src/internal/client/dom/blocks/snippet.js
+/** @import { Snippet } from 'svelte' */
+/** @import { TemplateNode } from '#client' */
+/** @import { Getters } from '#shared' */
+/**
+* @template {(node: TemplateNode, ...args: any[]) => void} SnippetFn
+* @param {TemplateNode} node
+* @param {() => SnippetFn | null | undefined} get_snippet
+* @param {(() => any)[]} args
+* @returns {void}
+*/
+function snippet(node, get_snippet, ...args) {
+	var branches = new BranchManager(node);
+	block(() => {
+		const snippet = get_snippet() ?? null;
+		branches.ensure(snippet, snippet && ((anchor) => snippet(anchor, ...args)));
+	}, EFFECT_TRANSPARENT);
 }
 // node_modules/.deno/svelte@5.57.3/node_modules/svelte/src/internal/client/dom/blocks/svelte-component.js
 /** @import { TemplateNode, Dom } from '#client' */
@@ -5000,6 +4981,15 @@ function remove_input_defaults(input) {
 	/** @type {any} */ input[FORM_RESET_HANDLER] = remove_defaults;
 	queue_micro_task(remove_defaults);
 	add_form_reset_listener();
+}
+/**
+* @param {Element} element
+* @param {any} value
+*/
+function set_value(element, value) {
+	var attributes = get_attributes(element);
+	if (attributes.value === (attributes.value = value ?? void 0) || element.value === value && (value !== 0 || element.nodeName !== PROGRESS_TAG)) return;
+	element.value = value ?? "";
 }
 /**
 * @param {Element} element
@@ -5513,6 +5503,25 @@ function prop(props, key, flags, fallback) {
 	});
 }
 if (typeof HTMLElement === "function");
+// common/links.ts
+function classifyLink(href) {
+	const h = String(href || "").trim();
+	if (/^https?:\/\//i.test(h)) return {
+		kind: "web",
+		url: h
+	};
+	if (h === "" || h.startsWith("#") || h.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(h)) return { kind: "inert" };
+	try {
+		return {
+			kind: "relative",
+			path: decodeURI(h.split("#")[0])
+		};
+	} catch {
+		return { kind: "inert" };
+	}
+}
+// node_modules/.deno/svelte@5.57.3/node_modules/svelte/src/internal/disclose-version.js
+if (typeof window !== "undefined") ((window.__svelte ??= {}).v ??= /* @__PURE__ */ new Set()).add("5");
 // node_modules/.deno/svelte-exmarkdown@5.0.2/node_modules/svelte-exmarkdown/dist/contexts.svelte.js
 var ref = (value) => {
 	let inner = /* @__PURE__ */ state(proxy(value));
@@ -12409,7 +12418,7 @@ function paragraph$1(state, node2) {
 	state.patch(node2, result);
 	return state.applyData(node2, result);
 }
-function root$12(state, node2) {
+function root$14(state, node2) {
 	const result = {
 		type: "root",
 		children: state.wrap(state.all(node2))
@@ -12600,7 +12609,7 @@ var handlers = {
 	listItem: listItem$1,
 	list: list2,
 	paragraph: paragraph$1,
-	root: root$12,
+	root: root$14,
 	strong: strong$1,
 	table,
 	tableCell,
@@ -16312,7 +16321,7 @@ var phrasing = convert([
 	"text",
 	"textDirective"
 ]);
-function root$11(node2, _, state, info) {
+function root$13(node2, _, state, info) {
 	return (node2.children.some(function(d) {
 		return phrasing(d);
 	}) ? state.containerPhrasing : state.containerFlow).call(state, node2, info);
@@ -16379,7 +16388,7 @@ var handle = {
 	list,
 	listItem,
 	paragraph,
-	root: root$11,
+	root: root$13,
 	strong,
 	text: text$1,
 	thematicBreak
@@ -18721,7 +18730,7 @@ function transform(state, node) {
 			case "comment": return comment(state, unsafe);
 			case "doctype": return doctype(state, unsafe);
 			case "element": return element(state, unsafe);
-			case "root": return root$10(state, unsafe);
+			case "root": return root$12(state, unsafe);
 			case "text": return text(state, unsafe);
 		}
 	}
@@ -18814,7 +18823,7 @@ function element(state, unsafe) {
 * @returns {Root}
 *   Safe root.
 */
-function root$10(state, unsafe) {
+function root$12(state, unsafe) {
 	/** @type {Root} */
 	const node = {
 		type: "root",
@@ -19110,12 +19119,12 @@ function insertsAt(nonce) {
 	};
 }
 // common/markdown/ImageAlt.svelte
-var root$9 = /* @__PURE__ */ from_html(`<span class="image-alt"> </span>`);
+var root$11 = /* @__PURE__ */ from_html(`<span class="image-alt"> </span>`);
 function ImageAlt($$anchor, $$props) {
 	var fragment = comment$1();
 	var node = first_child(fragment);
 	var consequent = ($$anchor) => {
-		var span = root$9();
+		var span = root$11();
 		var text = only_child(span, true);
 		template_effect(() => set_text(text, $$props.alt));
 		append($$anchor, span);
@@ -19126,7 +19135,7 @@ function ImageAlt($$anchor, $$props) {
 	append($$anchor, fragment);
 }
 // common/markdown/Link.svelte
-var root$8 = /* @__PURE__ */ from_html(`<a><!></a>`);
+var root$10 = /* @__PURE__ */ from_html(`<a><!></a>`);
 function Link($$anchor, $$props) {
 	push$1($$props, true);
 	const ctx = getMarkdownContext();
@@ -19135,7 +19144,7 @@ function Link($$anchor, $$props) {
 		if ($$props.href) ctx.onLink($$props.href);
 	}
 	const refuse = (e) => e.preventDefault();
-	var a = root$8();
+	var a = root$10();
 	snippet(child(a), () => $$props.children ?? noop);
 	reset(a);
 	template_effect(() => {
@@ -19150,7 +19159,7 @@ function Link($$anchor, $$props) {
 }
 delegate(["click"]);
 // common/markdown/TaskBox.svelte
-var root$7 = /* @__PURE__ */ from_html(`<input type="checkbox"/>`);
+var root$9 = /* @__PURE__ */ from_html(`<input type="checkbox"/>`);
 function TaskBox($$anchor, $$props) {
 	push$1($$props, true);
 	let checked = prop($$props, "checked", 3, false);
@@ -19163,7 +19172,7 @@ function TaskBox($$anchor, $$props) {
 	var fragment = comment$1();
 	var node = first_child(fragment);
 	var consequent = ($$anchor) => {
-		var input = root$7();
+		var input = root$9();
 		remove_input_defaults(input);
 		template_effect(($0) => {
 			set_checked(input, $0);
@@ -19219,6 +19228,42 @@ function Markdown_1($$anchor, $$props) {
 	pop();
 }
 // common/mount.js
+/**
+* Whether `el` is one of the browser's own fields a person types or picks in.
+* @param {EventTarget | null} el
+* @returns {el is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement}
+*/
+var isField = (el) => el instanceof Element && el.matches("input, select, textarea");
+/**
+* Lets the browser's own text fields work in the shadow root. Pulsar's keymap listens on the
+* document, where a key typed in the shadow root has `host` as its target, not the field:
+*   - `body` binds Enter, Backspace and the arrows to commands, which keeps them from the field
+*     unless the target is under `.native-key-bindings` (keymaps/base.cson). Copy, cut, paste,
+*     undo and select-all reach a field through that class too (src/window-event-handler.js).
+*     So the host has the class while a field has focus, and only then;
+*   - with the class, Tab is `core:focus-next`, which looks for the next `[tabindex]` in the
+*     document and so leaves the shadow root. A Tab pressed in a field stops here, and the
+*     browser's own Tab moves between the fields.
+* @param {HTMLElement} host
+* @param {ShadowRoot} shadow
+* @returns {void}
+*/
+function nativeFields(host, shadow) {
+	shadow.addEventListener("focusin", (event) => host.classList.toggle("native-key-bindings", isField(event.target)));
+	shadow.addEventListener("focusout", () => host.classList.remove("native-key-bindings"));
+	shadow.addEventListener("keydown", (event) => {
+		if (event instanceof KeyboardEvent && event.key === "Tab" && isField(event.target)) event.stopPropagation();
+	});
+}
+/**
+* @template {Record<string, unknown>} Props
+* @template {Record<string, unknown>} Exports what the component exports, such as `serialize`
+* @param {HTMLElement} host the element that gets the shadow root
+* @param {import("svelte").Component<Props, Exports>} Component
+* @param {Props} props
+* @param {string} cssText the built stylesheet
+* @returns {import("./types/svelte-pane.ts").Mounted<Exports>}
+*/
 function mountInShadow(host, Component, props, cssText) {
 	host.classList.add("tranquil-ui");
 	const shadow = host.attachShadow({ mode: "open" });
@@ -19228,40 +19273,51 @@ function mountInShadow(host, Component, props, cssText) {
 	const root = document.createElement("div");
 	root.className = "tranquil-ui-root";
 	shadow.append(root);
-	const ui = {
-		component: mount(Component, {
-			target: root,
-			props
-		}),
-		/**
-		* Sets dark or light: the root's `data-mode` for Tailwind's `dark:` variant, and the host's
-		* `color-scheme`, which the shadow tree inherits for native controls and scrollbars.
-		* @param {"light" | "dark"} mode
-		*/
+	nativeFields(host, shadow);
+	const component = mount(Component, {
+		target: root,
+		props
+	});
+	return {
+		component,
 		setMode(mode) {
 			root.dataset.mode = mode;
 			host.style.colorScheme = mode;
 		},
-		destroy: () => unmount(ui.component)
+		destroy: () => unmount(component)
 	};
-	return ui;
 }
 // common/pane-item.js
-/** A minimal event emitter: `on` returns what Pulsar expects of a subscription (a disposable). */
-function emitter() {
-	const handlers = /* @__PURE__ */ new Map();
+/** @typedef {import("./types/pane.ts").Disposable} Disposable */
+/** @typedef {import("./types/pane.ts").PaneLocation} PaneLocation */
+/**
+* @template Value
+* @typedef {import("./types/pane.ts").Listeners<Value>} Listeners
+*/
+/**
+* @template {Record<string, unknown>} Props
+* @typedef {import("./types/svelte-pane.ts").PaneOptions<Props>} PaneOptions
+*/
+/**
+* The listeners for one kind of event. `add` returns what Pulsar expects of a subscription.
+* @template Value
+* @returns {Listeners<Value>}
+*/
+function listeners() {
+	/** @type {Set<(value: Value) => void>} */
+	const fns = /* @__PURE__ */ new Set();
 	return {
-		on(name, fn) {
-			if (!handlers.has(name)) handlers.set(name, /* @__PURE__ */ new Set());
-			handlers.get(name).add(fn);
-			return { dispose: () => handlers.get(name)?.delete(fn) };
+		add(fn) {
+			fns.add(fn);
+			return { dispose: () => void fns.delete(fn) };
 		},
-		emit(name, value) {
-			for (const fn of handlers.get(name) ?? []) fn(value);
+		emit(value) {
+			for (const fn of fns) fn(value);
 		},
-		clear: () => handlers.clear()
+		clear: () => fns.clear()
 	};
 }
+/** @template {Record<string, unknown>} Props */
 var SveltePane = class {
 	/**
 	* `component` and `props` are what to draw; `css` is the built stylesheet; `className` goes on
@@ -19269,10 +19325,17 @@ var SveltePane = class {
 	* questions, and `serialize(saved)` builds the saved state (with its `deserializer`) from what
 	* the component's own `serialize()` returned. `slots` maps slot names to light-DOM elements, and
 	* `onDestroy` runs when the pane closes. `themeMode()` says whether the app's theme is "light" or
-	* "dark" (tranquil-browser lib/theme-mode.js), asked again whenever the active themes change.
+	* "dark" (tranquil-browser lib/theme-mode.js), asked again whenever `onThemeChange` reports that
+	* the active themes changed.
+	* @param {PaneOptions<Props>} options
 	*/
-	constructor({ component, props = {}, css, themeMode, className, uri, title, iconName, allowedLocations, serialize, slots = {}, onDestroy }) {
-		this.events = emitter();
+	constructor({ component, props, css, themeMode, onThemeChange, className, uri, title, iconName, allowedLocations, serialize, slots = {}, onDestroy }) {
+		/** @type {Listeners<string>} */
+		this.titleChanged = listeners();
+		/** @type {Listeners<void>} */
+		this.pendingEnded = listeners();
+		/** @type {Listeners<void>} */
+		this.destroyed = listeners();
 		this.onDestroyed = onDestroy;
 		this.uri = uri;
 		this.title = title;
@@ -19288,59 +19351,163 @@ var SveltePane = class {
 			el.slot = name;
 			this.element.append(el);
 		}
+		const setTitle = (next) => this.setTitle(next);
 		this.ui = mountInShadow(this.element, component, {
 			...props,
-			setTitle: (t) => this.setTitle(t)
+			setTitle
 		}, css);
 		this.ui.setMode(themeMode());
-		this.themes = atom.themes.onDidChangeActiveThemes(() => this.ui.setMode(themeMode()));
+		this.themes = onThemeChange(() => this.ui.setMode(themeMode()));
 	}
+	/**
+	* @param {string} title
+	* @returns {void}
+	*/
 	setTitle(title) {
 		if (!title || title === this.title) return;
 		this.title = title;
-		this.events.emit("did-change-title", title);
+		this.titleChanged.emit(title);
 	}
+	/** @returns {string} */
 	getTitle() {
 		return this.title;
 	}
+	/**
+	* @param {(title: string) => void} fn
+	* @returns {Disposable}
+	*/
 	onDidChangeTitle(fn) {
-		return this.events.on("did-change-title", fn);
+		return this.titleChanged.add(fn);
 	}
+	/** @returns {string} */
 	getURI() {
 		return this.uri;
 	}
+	/** @returns {string} */
 	getPath() {
 		return this.uri;
 	}
+	/** @returns {string} */
 	getIconName() {
 		return this.iconName;
 	}
+	/** @returns {PaneLocation[]} */
 	getAllowedLocations() {
 		return this.allowedLocations;
 	}
+	/** @returns {void} */
 	terminatePendingState() {
 		if (!this.pending) return;
 		this.pending = false;
-		this.events.emit("did-terminate-pending-state");
+		this.pendingEnded.emit();
 	}
+	/**
+	* @param {() => void} fn
+	* @returns {Disposable}
+	*/
 	onDidTerminatePendingState(fn) {
-		return this.events.on("did-terminate-pending-state", fn);
+		return this.pendingEnded.add(fn);
 	}
+	/** @returns {Record<string, unknown> | undefined} what Pulsar saves with the pane */
 	serialize() {
 		return this.serializeWith ? this.serializeWith(this.ui.component.serialize?.() ?? {}) : void 0;
 	}
+	/**
+	* @param {() => void} fn
+	* @returns {Disposable}
+	*/
 	onDidDestroy(fn) {
-		return this.events.on("did-destroy", fn);
+		return this.destroyed.add(fn);
 	}
+	/** @returns {void} */
 	destroy() {
 		this.themes.dispose();
 		this.ui.destroy();
 		this.onDestroyed?.();
 		this.element.remove();
-		this.events.emit("did-destroy");
-		this.events.clear();
+		this.destroyed.emit();
+		for (const list of [
+			this.titleChanged,
+			this.pendingEnded,
+			this.destroyed
+		]) list.clear();
 	}
 };
+// workbook/TemplatePicker.svelte
+var root$8 = /* @__PURE__ */ from_html(`<li><button type="button" data-template-row=""><span class="block font-semibold"> </span> <span class="block text-sm opacity-75"> </span></button></li>`);
+var root_1$7 = /* @__PURE__ */ from_html(`<ul class="mt-2 max-h-80 overflow-y-auto"></ul>`);
+var root_2$6 = /* @__PURE__ */ from_html(`<p class="text-surface-700-300 mt-2 text-sm">No template matches.</p>`);
+var root_3$5 = /* @__PURE__ */ from_html(`<div><input class="input" type="text" placeholder="Make a workbook from…"/> <!></div>`);
+function TemplatePicker($$anchor, $$props) {
+	push$1($$props, true);
+	let filter = /* @__PURE__ */ state("");
+	let at = /* @__PURE__ */ state(0);
+	let field;
+	const shown = /* @__PURE__ */ user_derived(() => $$props.templates.filter((template) => `${template.name} ${template.relative}`.toLowerCase().includes(get(filter).trim().toLowerCase())));
+	function focus() {
+		field.focus();
+	}
+	function onkeydown(event) {
+		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+			event.preventDefault();
+			if (get(shown).length) set(at, (get(at) + (event.key === "ArrowDown" ? 1 : get(shown).length - 1)) % get(shown).length);
+		} else if (event.key === "Enter") {
+			if (get(shown)[get(at)]) $$props.onPick(get(shown)[get(at)]);
+		} else if (event.key === "Escape") $$props.onCancel();
+	}
+	var $$exports = { focus };
+	var div = root_3$5();
+	var input = child(div);
+	remove_input_defaults(input);
+	bind_this(input, ($$value) => field = $$value, () => field);
+	var node = sibling(input, 2);
+	var consequent = ($$anchor) => {
+		var ul = root_1$7();
+		each(ul, 23, () => get(shown), (template) => template.path, ($$anchor, template, index) => {
+			var li = root$8();
+			var button = child(li);
+			var span = child(button);
+			var text = only_child(span, true);
+			var text_1 = only_child(sibling(span, 2), true);
+			reset(button);
+			reset(li);
+			template_effect(() => {
+				set_class(button, 1, `w-full rounded px-3 py-2 text-left ${get(index) === get(at) ? "preset-filled-primary-500" : "hover:preset-tonal-surface"}`);
+				set_text(text, get(template).name);
+				set_text(text_1, get(template).relative);
+			});
+			delegated("mousedown", button, (event) => event.preventDefault());
+			delegated("click", button, () => $$props.onPick(get(template)));
+			append($$anchor, li);
+		});
+		reset(ul);
+		append($$anchor, ul);
+	};
+	var alternate = ($$anchor) => {
+		append($$anchor, root_2$6());
+	};
+	if_block(node, ($$render) => {
+		if (get(shown).length) $$render(consequent);
+		else $$render(alternate, -1);
+	});
+	reset(div);
+	template_effect(() => set_value(input, get(filter)));
+	delegated("focusout", div, (event) => !event.currentTarget.contains(event.relatedTarget) && $$props.onCancel());
+	delegated("input", input, (event) => {
+		set(filter, event.currentTarget.value, true);
+		set(at, 0);
+	});
+	delegated("keydown", input, onkeydown);
+	append($$anchor, div);
+	return pop($$exports);
+}
+delegate([
+	"focusout",
+	"input",
+	"keydown",
+	"mousedown",
+	"click"
+]);
 // node_modules/.deno/svelte@5.57.3/node_modules/svelte/src/reactivity/map.js
 /** @import { Source } from '#client' */
 /**
@@ -19551,23 +19718,29 @@ var SvelteMap = class extends Map {
 	}
 };
 // workbook/context.js
+/** @typedef {import("./types/pane.ts").WorkbookContext} WorkbookContext */
 var KEY = Symbol("tranquil-workbook");
+/**
+* @param {WorkbookContext} ctx
+* @returns {WorkbookContext}
+*/
 var setWorkbookContext = (ctx) => setContext(KEY, ctx);
+/** @returns {WorkbookContext} */
 var getWorkbookContext = () => getContext(KEY);
 // workbook/ConversationEntry.svelte
-var root$6 = /* @__PURE__ */ from_html(`<span class="text-surface-700-300"> </span>`);
-var root_1$5 = /* @__PURE__ */ from_html(`<p class="mt-1 whitespace-pre-wrap"> </p>`);
-var root_2$4 = /* @__PURE__ */ from_html(`<div class="mt-1"><!></div>`);
-var root_3$3 = /* @__PURE__ */ from_html(`<details class="entry border-surface-300-700 my-1 ml-6 border-l-2 pl-3 text-sm"><summary class="cursor-pointer"><span class="font-semibold"> </span> <!> <span class="text-surface-700-300"> </span></summary> <!></details>`);
+var root$7 = /* @__PURE__ */ from_html(`<span class="text-surface-700-300"> </span>`);
+var root_1$6 = /* @__PURE__ */ from_html(`<p class="mt-1 whitespace-pre-wrap"> </p>`);
+var root_2$5 = /* @__PURE__ */ from_html(`<div class="mt-1"><!></div>`);
+var root_3$4 = /* @__PURE__ */ from_html(`<details class="entry border-surface-300-700 my-1 ml-6 border-l-2 pl-3 text-sm"><summary class="cursor-pointer"><span class="font-semibold"> </span> <!> <span class="text-surface-700-300"> </span></summary> <!></details>`);
 function ConversationEntry($$anchor, $$props) {
 	push$1($$props, true);
-	var details = root_3$3();
+	var details = root_3$4();
 	var summary = child(details);
 	var span = child(summary);
 	var text = only_child(span, true);
 	var node = sibling(span, 2);
 	var consequent = ($$anchor) => {
-		var span_1 = root$6();
+		var span_1 = root$7();
 		var text_1 = only_child(span_1);
 		template_effect(() => set_text(text_1, `· ${$$props.entry.time ?? ""}`));
 		append($$anchor, span_1);
@@ -19579,13 +19752,13 @@ function ConversationEntry($$anchor, $$props) {
 	reset(summary);
 	var node_1 = sibling(summary, 2);
 	var consequent_1 = ($$anchor) => {
-		var p = root_1$5();
+		var p = root_1$6();
 		var text_3 = only_child(p, true);
 		template_effect(() => set_text(text_3, $$props.entry.body));
 		append($$anchor, p);
 	};
 	var alternate = ($$anchor) => {
-		var div = root_2$4();
+		var div = root_2$5();
 		Markdown_1(child(div), {
 			get md() {
 				return $$props.entry.body;
@@ -19612,11 +19785,11 @@ function ConversationEntry($$anchor, $$props) {
 	pop();
 }
 // workbook/FileView.svelte
-var root$5 = /* @__PURE__ */ from_html(`<pre class="mt-2"><code> </code></pre>`);
-var root_1$4 = /* @__PURE__ */ from_html(`<details class="card border-surface-200-800 my-3 border p-3"><summary class="cursor-pointer"><span class="font-mono text-sm"> </span> <span> </span></summary> <!></details>`);
+var root$6 = /* @__PURE__ */ from_html(`<pre class="mt-2"><code> </code></pre>`);
+var root_1$5 = /* @__PURE__ */ from_html(`<details class="card border-surface-200-800 my-3 border p-3"><summary class="cursor-pointer"><span class="font-mono text-sm"> </span> <span> </span></summary> <!></details>`);
 function FileView($$anchor, $$props) {
 	push$1($$props, true);
-	var details = root_1$4();
+	var details = root_1$5();
 	var summary = child(details);
 	var span = child(summary);
 	var text = only_child(span, true);
@@ -19625,7 +19798,7 @@ function FileView($$anchor, $$props) {
 	reset(summary);
 	var node = sibling(summary, 2);
 	var consequent = ($$anchor) => {
-		var pre = root$5();
+		var pre = root$6();
 		var text_2 = only_child(child(pre), true);
 		reset(pre);
 		template_effect(() => set_text(text_2, $$props.file.text));
@@ -19646,29 +19819,29 @@ function FileView($$anchor, $$props) {
 	pop();
 }
 // workbook/ResultView.svelte
-var root$4 = /* @__PURE__ */ from_html(`<th> </th>`);
-var root_1$3 = /* @__PURE__ */ from_html(`<td> </td>`);
-var root_2$3 = /* @__PURE__ */ from_html(`<tr></tr>`);
-var root_3$2 = /* @__PURE__ */ from_html(`<div class="table-wrap"><table class="table"><thead><tr></tr></thead><tbody></tbody></table></div>`);
-var root_4$2 = /* @__PURE__ */ from_html(`<tr><th class="text-left"> </th><td> </td></tr>`);
-var root_5$2 = /* @__PURE__ */ from_html(`<table class="table"><tbody></tbody></table>`);
-var root_6$2 = /* @__PURE__ */ from_html(`<pre><code> </code></pre>`);
-var root_7$1 = /* @__PURE__ */ from_html(`<div class="text-sm font-semibold">Result</div> <!>`, 1);
+var root$5 = /* @__PURE__ */ from_html(`<th> </th>`);
+var root_1$4 = /* @__PURE__ */ from_html(`<td> </td>`);
+var root_2$4 = /* @__PURE__ */ from_html(`<tr></tr>`);
+var root_3$3 = /* @__PURE__ */ from_html(`<div class="table-wrap"><table class="table"><thead><tr></tr></thead><tbody></tbody></table></div>`);
+var root_4$3 = /* @__PURE__ */ from_html(`<tr><th class="text-left"> </th><td> </td></tr>`);
+var root_5$3 = /* @__PURE__ */ from_html(`<table class="table"><tbody></tbody></table>`);
+var root_6$3 = /* @__PURE__ */ from_html(`<pre><code> </code></pre>`);
+var root_7$3 = /* @__PURE__ */ from_html(`<div class="text-sm font-semibold">Result</div> <!>`, 1);
 function ResultView($$anchor, $$props) {
 	push$1($$props, true);
 	const isRecord = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 	const rows = /* @__PURE__ */ user_derived(() => Array.isArray($$props.value) && $$props.value.length > 0 && $$props.value.every(isRecord) ? $$props.value : null);
 	const columns = /* @__PURE__ */ user_derived(() => get(rows) ? [...new Set(get(rows).flatMap((r) => Object.keys(r)))] : []);
 	const cell = (v) => v === null || v === void 0 ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
-	var fragment = root_7$1();
+	var fragment = root_7$3();
 	var node = sibling(first_child(fragment), 2);
 	var consequent = ($$anchor) => {
-		var div = root_3$2();
+		var div = root_3$3();
 		var table = child(div);
 		var thead = child(table);
 		var tr = child(thead);
 		each(tr, 21, () => get(columns), index$1, ($$anchor, column) => {
-			var th = root$4();
+			var th = root$5();
 			var text = only_child(th, true);
 			template_effect(() => set_text(text, get(column)));
 			append($$anchor, th);
@@ -19677,9 +19850,9 @@ function ResultView($$anchor, $$props) {
 		reset(thead);
 		var tbody = sibling(thead);
 		each(tbody, 21, () => get(rows), index$1, ($$anchor, row) => {
-			var tr_1 = root_2$3();
+			var tr_1 = root_2$4();
 			each(tr_1, 21, () => get(columns), index$1, ($$anchor, column) => {
-				var td = root_1$3();
+				var td = root_1$4();
 				var text_1 = only_child(td, true);
 				template_effect(($0) => set_text(text_1, $0), [() => cell(get(row)[get(column)])]);
 				append($$anchor, td);
@@ -19693,13 +19866,13 @@ function ResultView($$anchor, $$props) {
 		append($$anchor, div);
 	};
 	var consequent_1 = ($$anchor) => {
-		var table_1 = root_5$2();
+		var table_1 = root_5$3();
 		var tbody_1 = child(table_1);
 		each(tbody_1, 21, () => Object.entries($$props.value), index$1, ($$anchor, $$item) => {
 			var $$array = /* @__PURE__ */ user_derived(() => to_array(get($$item), 2));
 			let name = () => get($$array)[0];
 			let v = () => get($$array)[1];
-			var tr_2 = root_4$2();
+			var tr_2 = root_4$3();
 			var th_1 = child(tr_2);
 			var text_2 = only_child(th_1, true);
 			var text_3 = only_child(sibling(th_1), true);
@@ -19716,7 +19889,7 @@ function ResultView($$anchor, $$props) {
 	};
 	var d = /* @__PURE__ */ user_derived(() => isRecord($$props.value));
 	var alternate = ($$anchor) => {
-		var pre = root_6$2();
+		var pre = root_6$3();
 		var text_4 = only_child(child(pre), true);
 		reset(pre);
 		template_effect(($0) => set_text(text_4, $0), [() => JSON.stringify($$props.value, null, 2)]);
@@ -19731,9 +19904,9 @@ function ResultView($$anchor, $$props) {
 	pop();
 }
 // workbook/OutputBlock.svelte
-var root$3 = /* @__PURE__ */ from_html(`<pre class="m-0 rounded-none"><code> </code></pre>`);
-var root_1$2 = /* @__PURE__ */ from_html(`<div class="px-3 pb-3"><!></div>`);
-var root_2$2 = /* @__PURE__ */ from_html(`<div class="card border-surface-200-800 my-3 border"><div class="border-surface-200-800 flex flex-wrap items-center gap-2 border-b px-3 py-2 text-sm"><span class="font-semibold">Code output</span> <span> </span> <span> </span> <span class="text-surface-700-300"> </span></div> <!> <!></div>`);
+var root$4 = /* @__PURE__ */ from_html(`<pre class="m-0 rounded-none"><code> </code></pre>`);
+var root_1$3 = /* @__PURE__ */ from_html(`<div class="px-3 pb-3"><!></div>`);
+var root_2$3 = /* @__PURE__ */ from_html(`<div class="card border-surface-200-800 my-3 border"><div class="border-surface-200-800 flex flex-wrap items-center gap-2 border-b px-3 py-2 text-sm"><span class="font-semibold">Code output</span> <span> </span> <span> </span> <span class="text-surface-700-300"> </span></div> <!> <!></div>`);
 function OutputBlock($$anchor, $$props) {
 	push$1($$props, true);
 	const TONES = {
@@ -19742,7 +19915,7 @@ function OutputBlock($$anchor, $$props) {
 		warning: "preset-tonal-warning",
 		surface: "preset-filled-surface-200-800"
 	};
-	var div = root_2$2();
+	var div = root_2$3();
 	var div_1 = child(div);
 	var span = sibling(child(div_1), 2);
 	var text = only_child(span);
@@ -19752,7 +19925,7 @@ function OutputBlock($$anchor, $$props) {
 	reset(div_1);
 	var node = sibling(div_1, 2);
 	var consequent = ($$anchor) => {
-		var pre = root$3();
+		var pre = root$4();
 		var text_3 = only_child(child(pre), true);
 		reset(pre);
 		template_effect(() => set_text(text_3, $$props.output.text));
@@ -19763,7 +19936,7 @@ function OutputBlock($$anchor, $$props) {
 	});
 	var node_1 = sibling(node, 2);
 	var consequent_1 = ($$anchor) => {
-		var div_2 = root_1$2();
+		var div_2 = root_1$3();
 		ResultView(child(div_2), { get value() {
 			return $$props.output.result;
 		} });
@@ -19809,17 +19982,18 @@ function can(phase, event) {
 	return next(phase, event) !== null;
 }
 // workbook/RunCard.svelte
-var root$2 = /* @__PURE__ */ from_html(`<span class="badge preset-tonal-warning">script changed since this run</span>`);
-var root_1$1 = /* @__PURE__ */ from_html(`<span> </span> <!> <span class="ml-auto flex gap-2"><button type="button" class="btn btn-sm preset-tonal-surface">Ask about this step</button> <button type="button" class="btn btn-sm preset-filled-primary-500"> </button></span>`, 1);
-var root_2$1 = /* @__PURE__ */ from_html(`<button type="button" class="btn btn-sm preset-tonal-surface"> </button>`);
-var root_3$1 = /* @__PURE__ */ from_html(`<div class="mt-2 flex flex-wrap items-center gap-2"></div>`);
-var root_4$1 = /* @__PURE__ */ from_html(`<p class="text-surface-700-300 mt-1 text-sm"> </p>`);
-var root_5$1 = /* @__PURE__ */ from_html(`<!> <!>`, 1);
-var root_6$1 = /* @__PURE__ */ from_html(`<div class="card preset-tonal-warning mt-2 p-3"><p class="font-semibold"> </p> <p class="mt-1 whitespace-pre-wrap"> </p> <div class="mt-2 flex gap-2"><button type="button" class="btn btn-sm preset-filled-primary-500"> </button> <button type="button" class="btn btn-sm preset-tonal-surface"> </button></div></div>`);
-var root_7 = /* @__PURE__ */ from_html(`<p> </p>`);
-var root_8 = /* @__PURE__ */ from_html(`<p class="mt-2"> </p>`);
-var root_9 = /* @__PURE__ */ from_html(`<details class="mt-2"><summary class="text-surface-700-300 cursor-pointer">source</summary> <pre><code> </code></pre></details>`);
-var root_10 = /* @__PURE__ */ from_html(`<div><div class="flex flex-wrap items-center gap-2"><span class="font-mono text-sm"> </span> <!></div> <!> <!> <!> <!></div>`);
+var root$3 = /* @__PURE__ */ from_html(`<span class="badge preset-tonal-warning">script changed since this run</span>`);
+var root_1$2 = /* @__PURE__ */ from_html(`<span class="ml-auto flex gap-2"><button type="button" class="btn btn-sm preset-tonal-surface">Ask about this step</button> <button type="button" class="btn btn-sm preset-filled-primary-500"> </button></span>`);
+var root_2$2 = /* @__PURE__ */ from_html(`<span> </span> <!> <!>`, 1);
+var root_3$2 = /* @__PURE__ */ from_html(`<button type="button" class="btn btn-sm preset-tonal-surface"> </button>`);
+var root_4$2 = /* @__PURE__ */ from_html(`<div class="mt-2 flex flex-wrap items-center gap-2"></div>`);
+var root_5$2 = /* @__PURE__ */ from_html(`<p class="text-surface-700-300 mt-1 text-sm"> </p>`);
+var root_6$2 = /* @__PURE__ */ from_html(`<!> <!>`, 1);
+var root_7$2 = /* @__PURE__ */ from_html(`<div class="card preset-tonal-warning mt-2 p-3"><p class="font-semibold"> </p> <p class="mt-1 whitespace-pre-wrap"> </p> <div class="mt-2 flex gap-2"><button type="button" class="btn btn-sm preset-filled-primary-500"> </button> <button type="button" class="btn btn-sm preset-tonal-surface"> </button></div></div>`);
+var root_8$1 = /* @__PURE__ */ from_html(`<p> </p>`);
+var root_9 = /* @__PURE__ */ from_html(`<p class="mt-2"> </p>`);
+var root_10 = /* @__PURE__ */ from_html(`<details class="mt-2"><summary class="text-surface-700-300 cursor-pointer">source</summary> <pre><code> </code></pre></details>`);
+var root_11 = /* @__PURE__ */ from_html(`<div><div class="flex flex-wrap items-center gap-2"><span class="font-mono text-sm"> </span> <!></div> <!> <!> <!> <!></div>`);
 function RunCard($$anchor, $$props) {
 	push$1($$props, true);
 	const state = /* @__PURE__ */ user_derived(() => $$props.run.state);
@@ -19838,50 +20012,59 @@ function RunCard($$anchor, $$props) {
 		warning: "text-warning-700-300",
 		error: "text-error-700-300"
 	};
-	var div = root_10();
+	var div = root_11();
 	var div_1 = child(div);
 	var span = child(div_1);
 	var text = only_child(span, true);
 	var node = sibling(span, 2);
-	var consequent_1 = ($$anchor) => {
-		var fragment = root_1$1();
+	var consequent_2 = ($$anchor) => {
+		var fragment = root_2$2();
 		var span_1 = first_child(fragment);
 		var text_1 = only_child(span_1, true);
 		var node_1 = sibling(span_1, 2);
 		var consequent = ($$anchor) => {
-			append($$anchor, root$2());
+			append($$anchor, root$3());
 		};
 		if_block(node_1, ($$render) => {
 			if (get(state).kind === "changed") $$render(consequent);
 		});
-		var span_3 = sibling(node_1, 2);
-		var button = child(span_3);
-		var button_1 = sibling(button, 2);
-		var text_2 = only_child(button_1, true);
-		reset(span_3);
-		template_effect(($0) => {
+		var node_2 = sibling(node_1, 2);
+		var consequent_1 = ($$anchor) => {
+			var span_3 = root_1$2();
+			var button = child(span_3);
+			var button_1 = sibling(button, 2);
+			var text_2 = only_child(button_1, true);
+			reset(span_3);
+			template_effect(($0) => {
+				button_1.disabled = $0;
+				set_text(text_2, RUN_LABELS[get(phase)]);
+			}, [() => $$props.locked || !can(get(phase), "run") || !!get(pages)?.blocked]);
+			delegated("click", button, () => $$props.onAsk($$props.run.id));
+			delegated("click", button_1, () => $$props.onRun($$props.run.id));
+			append($$anchor, span_3);
+		};
+		if_block(node_2, ($$render) => {
+			if (get(state).kind !== "template") $$render(consequent_1);
+		});
+		template_effect(() => {
 			set_class(span_1, 1, `badge ${get(state).script.grants.error ? "preset-tonal-error" : "preset-filled-surface-200-800"}`);
 			set_attribute(span_1, "title", get(state).script.grants.detail);
 			set_text(text_1, get(state).script.grants.summary);
-			button_1.disabled = $0;
-			set_text(text_2, RUN_LABELS[get(phase)]);
-		}, [() => $$props.locked || !can(get(phase), "run") || !!get(pages)?.blocked]);
-		delegated("click", button, () => $$props.onAsk($$props.run.id));
-		delegated("click", button_1, () => $$props.onRun($$props.run.id));
+		});
 		append($$anchor, fragment);
 	};
 	if_block(node, ($$render) => {
-		if (get(state).kind !== "refused") $$render(consequent_1);
+		if (get(state).kind !== "refused") $$render(consequent_2);
 	});
 	reset(div_1);
-	var node_2 = sibling(div_1, 2);
-	var consequent_4 = ($$anchor) => {
-		var fragment_1 = root_5$1();
-		var node_3 = first_child(fragment_1);
-		var consequent_2 = ($$anchor) => {
-			var div_2 = root_3$1();
+	var node_3 = sibling(div_1, 2);
+	var consequent_5 = ($$anchor) => {
+		var fragment_1 = root_6$2();
+		var node_4 = first_child(fragment_1);
+		var consequent_3 = ($$anchor) => {
+			var div_2 = root_4$2();
 			each(div_2, 21, () => get(pages).open, index$1, ($$anchor, page, index) => {
-				var button_2 = root_2$1();
+				var button_2 = root_3$2();
 				var text_3 = only_child(button_2, true);
 				template_effect(() => set_text(text_3, get(page).label));
 				delegated("click", button_2, () => $$props.onOpenPage($$props.run.id, index));
@@ -19890,27 +20073,27 @@ function RunCard($$anchor, $$props) {
 			reset(div_2);
 			append($$anchor, div_2);
 		};
-		if_block(node_3, ($$render) => {
-			if (get(pages).open.length) $$render(consequent_2);
+		if_block(node_4, ($$render) => {
+			if (get(pages).open.length) $$render(consequent_3);
 		});
-		var node_4 = sibling(node_3, 2);
-		var consequent_3 = ($$anchor) => {
-			var p = root_4$1();
+		var node_5 = sibling(node_4, 2);
+		var consequent_4 = ($$anchor) => {
+			var p = root_5$2();
 			var text_4 = only_child(p, true);
 			template_effect(() => set_text(text_4, get(pages).blocked));
 			append($$anchor, p);
 		};
-		if_block(node_4, ($$render) => {
-			if (get(pages).blocked && get(phase) === "idle") $$render(consequent_3);
+		if_block(node_5, ($$render) => {
+			if (get(pages).blocked && get(phase) === "idle") $$render(consequent_4);
 		});
 		append($$anchor, fragment_1);
 	};
-	if_block(node_2, ($$render) => {
-		if (get(pages)) $$render(consequent_4);
+	if_block(node_3, ($$render) => {
+		if (get(pages)) $$render(consequent_5);
 	});
-	var node_5 = sibling(node_2, 2);
-	each(node_5, 17, () => $$props.run.prompts, (prompt) => prompt.number, ($$anchor, prompt) => {
-		var div_3 = root_6$1();
+	var node_6 = sibling(node_3, 2);
+	each(node_6, 17, () => $$props.run.prompts, (prompt) => prompt.number, ($$anchor, prompt) => {
+		var div_3 = root_7$2();
 		var p_1 = child(div_3);
 		var text_5 = only_child(p_1, true);
 		var p_2 = sibling(p_1, 2);
@@ -19933,9 +20116,9 @@ function RunCard($$anchor, $$props) {
 		delegated("click", button_4, () => $$props.onAnswer($$props.run.id, get(prompt).number, false));
 		append($$anchor, div_3);
 	});
-	var node_6 = sibling(node_5, 2);
-	each(node_6, 17, () => $$props.run.notices, index$1, ($$anchor, notice) => {
-		var p_3 = root_7();
+	var node_7 = sibling(node_6, 2);
+	each(node_7, 17, () => $$props.run.notices, index$1, ($$anchor, notice) => {
+		var p_3 = root_8$1();
 		var text_9 = only_child(p_3, true);
 		template_effect(() => {
 			set_class(p_3, 1, `mt-1 text-sm whitespace-pre-wrap ${NOTICE_TONES[get(notice).level] ?? ""}`);
@@ -19944,15 +20127,15 @@ function RunCard($$anchor, $$props) {
 		});
 		append($$anchor, p_3);
 	});
-	var node_7 = sibling(node_6, 2);
-	var consequent_5 = ($$anchor) => {
-		var p_4 = root_8();
+	var node_8 = sibling(node_7, 2);
+	var consequent_6 = ($$anchor) => {
+		var p_4 = root_9();
 		var text_10 = only_child(p_4, true);
 		template_effect(() => set_text(text_10, get(state).reason));
 		append($$anchor, p_4);
 	};
 	var alternate = ($$anchor) => {
-		var details = root_9();
+		var details = root_10();
 		var pre = sibling(child(details), 2);
 		var text_11 = only_child(child(pre), true);
 		reset(pre);
@@ -19964,8 +20147,8 @@ function RunCard($$anchor, $$props) {
 		event("toggle", details, (e) => $$props.setOpen(get(sourceKey), e.currentTarget.open));
 		append($$anchor, details);
 	};
-	if_block(node_7, ($$render) => {
-		if (get(state).kind === "refused") $$render(consequent_5);
+	if_block(node_8, ($$render) => {
+		if (get(state).kind === "refused") $$render(consequent_6);
 		else $$render(alternate, -1);
 	});
 	reset(div);
@@ -19978,10 +20161,10 @@ function RunCard($$anchor, $$props) {
 }
 delegate(["click"]);
 // workbook/UnverifiedBlock.svelte
-var root$1 = /* @__PURE__ */ from_html(`<div class="card border-surface-300-700 my-3 border border-dashed p-3"><div class="text-surface-700-300 text-sm"> </div> <pre class="mt-1"><code> </code></pre></div>`);
+var root$2 = /* @__PURE__ */ from_html(`<div class="card border-surface-300-700 my-3 border border-dashed p-3"><div class="text-surface-700-300 text-sm"> </div> <pre class="mt-1"><code> </code></pre></div>`);
 function UnverifiedBlock($$anchor, $$props) {
 	push$1($$props, true);
-	var div = root$1();
+	var div = root$2();
 	var div_1 = child(div);
 	var text = only_child(div_1, true);
 	var pre = sibling(div_1, 2);
@@ -20087,15 +20270,127 @@ function Block($$anchor, $$props) {
 	append($$anchor, fragment);
 	pop();
 }
+// workbook/TemplateForm.svelte
+var root$1 = /* @__PURE__ */ from_html(`<span class="text-error-500" title="Required">*</span>`);
+var root_1$1 = /* @__PURE__ */ from_html(`<option> </option>`);
+var root_2$1 = /* @__PURE__ */ from_html(`<select class="select"></select>`);
+var root_3$1 = /* @__PURE__ */ from_html(`<input class="input" type="text"/>`);
+var root_4$1 = /* @__PURE__ */ from_html(`<label class="label"><span class="text-sm font-semibold"> <!></span> <!></label>`);
+var root_5$1 = /* @__PURE__ */ from_html(`<div class="mt-3 grid gap-3"></div>`);
+var root_6$1 = /* @__PURE__ */ from_html(`<span class="text-error-700-300 text-sm" data-problem=""> </span>`);
+var root_7$1 = /* @__PURE__ */ from_html(`<div class="card preset-tonal-surface mb-4 p-4" data-template=""><p class="font-semibold">This is a template</p> <p class="text-surface-700-300 text-sm">New workbooks are made from it, and its steps don't run here.</p> <!> <div class="mt-3 flex flex-wrap items-center gap-3"><button type="button" class="btn preset-filled-primary-500">New Workbook</button> <!></div></div>`);
+function TemplateForm($$anchor, $$props) {
+	push$1($$props, true);
+	let answers = /* @__PURE__ */ state(proxy({}));
+	let problem = /* @__PURE__ */ state(null);
+	let making = /* @__PURE__ */ state(false);
+	const valueOf = (input) => get(answers)[input.id] ?? input.value;
+	async function create() {
+		if (get(making) || $$props.locked) return;
+		set(making, true);
+		set(problem, await $$props.onCreate(Object.fromEntries($$props.template.inputs.map((input) => [input.id, valueOf(input)]))), true);
+		set(making, false);
+		if (get(problem) === null) set(answers, {}, true);
+	}
+	var div = root_7$1();
+	var node = sibling(child(div), 4);
+	var consequent_2 = ($$anchor) => {
+		var div_1 = root_5$1();
+		each(div_1, 21, () => $$props.template.inputs, (input) => input.id, ($$anchor, input) => {
+			var label = root_4$1();
+			var span = child(label);
+			var text = child(span, true);
+			var node_1 = sibling(text);
+			var consequent = ($$anchor) => {
+				append($$anchor, root$1());
+			};
+			if_block(node_1, ($$render) => {
+				if (get(input).required) $$render(consequent);
+			});
+			reset(span);
+			var node_2 = sibling(span, 2);
+			var consequent_1 = ($$anchor) => {
+				var select = root_2$1();
+				each(select, 21, () => get(input).choices, index$1, ($$anchor, choice) => {
+					var option = root_1$1();
+					var text_1 = only_child(option, true);
+					var option_value = {};
+					template_effect(() => {
+						set_text(text_1, get(choice));
+						if (option_value !== (option_value = get(choice))) option.value = (option.__value = option_value) ?? "";
+					});
+					append($$anchor, option);
+				});
+				reset(select);
+				var select_value;
+				init_select(select);
+				template_effect(($0) => {
+					set_attribute(select, "data-input", get(input).id);
+					if (select_value !== (select_value = $0)) select.value = (select.__value = select_value) ?? "", select_option(select, select_value);
+				}, [() => valueOf(get(input))]);
+				delegated("change", select, (e) => get(answers)[get(input).id] = e.currentTarget.value);
+				append($$anchor, select);
+			};
+			var alternate = ($$anchor) => {
+				var input_1 = root_3$1();
+				remove_input_defaults(input_1);
+				template_effect(($0) => {
+					set_attribute(input_1, "data-input", get(input).id);
+					set_value(input_1, $0);
+				}, [() => valueOf(get(input))]);
+				delegated("input", input_1, (e) => get(answers)[get(input).id] = e.currentTarget.value);
+				delegated("keydown", input_1, (e) => e.key === "Enter" && create());
+				append($$anchor, input_1);
+			};
+			if_block(node_2, ($$render) => {
+				if (get(input).choices.length) $$render(consequent_1);
+				else $$render(alternate, -1);
+			});
+			reset(label);
+			template_effect(() => set_text(text, get(input).label));
+			append($$anchor, label);
+		});
+		reset(div_1);
+		append($$anchor, div_1);
+	};
+	if_block(node, ($$render) => {
+		if ($$props.template.inputs.length) $$render(consequent_2);
+	});
+	var div_2 = sibling(node, 2);
+	var button = child(div_2);
+	var node_3 = sibling(button, 2);
+	var consequent_3 = ($$anchor) => {
+		var span_2 = root_6$1();
+		var text_2 = only_child(span_2, true);
+		template_effect(() => set_text(text_2, get(problem)));
+		append($$anchor, span_2);
+	};
+	if_block(node_3, ($$render) => {
+		if (get(problem)) $$render(consequent_3);
+	});
+	reset(div_2);
+	reset(div);
+	template_effect(() => button.disabled = $$props.locked || get(making));
+	delegated("click", button, create);
+	append($$anchor, div);
+	pop();
+}
+delegate([
+	"change",
+	"input",
+	"keydown",
+	"click"
+]);
 // workbook/Workbook.svelte
 var root = /* @__PURE__ */ from_html(`<div class="card preset-tonal-error p-3"> </div>`);
-var root_1 = /* @__PURE__ */ from_html(`<div class="card preset-tonal-warning mb-4 p-3">This workbook has unsaved changes in an editor. Save or discard them to run steps, tick boxes or send
-            messages.</div>`);
+var root_1 = /* @__PURE__ */ from_html(`<div class="card preset-tonal-warning mb-4 p-3"><!></div>`);
 var root_2 = /* @__PURE__ */ from_html(`<li> </li>`);
 var root_3 = /* @__PURE__ */ from_html(`<div class="card preset-tonal-warning mb-4 p-3"><p class="font-semibold">This workbook has problems:</p> <ul class="mt-1 list-disc pl-5"></ul></div>`);
-var root_4 = /* @__PURE__ */ from_html(`<!> <!> <div class="markdown"><!></div>`, 1);
-var root_5 = /* @__PURE__ */ from_html(`<div class="mb-1 flex items-center gap-2 text-sm"><span>About step <code> </code></span> <button type="button" class="btn btn-sm preset-tonal-surface">Not about a step</button></div>`);
-var root_6 = /* @__PURE__ */ from_html(`<div class="view svelte-1pkf3dj"><div class="scroller svelte-1pkf3dj"><div class="workbook svelte-1pkf3dj"><!></div></div> <div class="composer border-surface-200-800 border-t px-6 py-3"><!> <div class="flex items-end gap-2"><div class="min-w-0 flex-1"><!></div> <button type="button" class="btn preset-filled-primary-500">Send</button></div> <p class="text-surface-700-300 mt-1 text-xs"> </p></div></div>`);
+var root_4 = /* @__PURE__ */ from_html(`<div class="card preset-tonal-warning mb-4 flex flex-wrap items-center gap-3 p-3" data-origin="changed"><span> </span> <button type="button" class="btn btn-sm preset-tonal-surface">Open template</button></div>`);
+var root_5 = /* @__PURE__ */ from_html(`<p class="text-surface-700-300 mb-3 text-sm"> </p>`);
+var root_6 = /* @__PURE__ */ from_html(`<!> <!> <!> <!> <div class="markdown"><!></div>`, 1);
+var root_7 = /* @__PURE__ */ from_html(`<div class="mb-1 flex items-center gap-2 text-sm"><span>About step <code> </code></span> <button type="button" class="btn btn-sm preset-tonal-surface">Not about a step</button></div>`);
+var root_8 = /* @__PURE__ */ from_html(`<div class="view svelte-1pkf3dj"><div class="scroller svelte-1pkf3dj"><div class="workbook svelte-1pkf3dj"><!></div></div> <div class="composer border-surface-200-800 border-t px-6 py-3"><!> <div class="flex items-end gap-2"><div class="min-w-0 flex-1"><!></div> <button type="button" class="btn preset-filled-primary-500">Send</button></div> <p class="text-surface-700-300 mt-1 text-xs"> </p></div></div>`);
 function Workbook($$anchor, $$props) {
 	push$1($$props, true);
 	let scrollTop = prop($$props, "scrollTop", 3, 0);
@@ -20152,9 +20447,9 @@ function Workbook($$anchor, $$props) {
 			set(askStep, null);
 		}
 	}
-	const onTask = /* @__PURE__ */ user_derived(() => get(model) && !get(model).error && !get(model).locked ? (index, wasChecked) => $$props.service.toggleTask($$props.filePath, index, wasChecked) : null);
+	const onTask = /* @__PURE__ */ user_derived(() => get(model) && !get(model).error && !get(model).locked && !get(model).template ? (index, wasChecked) => $$props.service.toggleTask($$props.filePath, index, wasChecked) : null);
 	var $$exports = { serialize };
-	var div = root_6();
+	var div = root_8();
 	var div_1 = child(div);
 	var div_2 = child(div_1);
 	var node = child(div_2);
@@ -20164,40 +20459,92 @@ function Workbook($$anchor, $$props) {
 		template_effect(() => set_text(text, get(model).error));
 		append($$anchor, div_3);
 	};
-	var consequent_3 = ($$anchor) => {
-		var fragment = root_4();
+	var consequent_7 = ($$anchor) => {
+		var fragment = root_6();
 		var node_1 = first_child(fragment);
-		var consequent_1 = ($$anchor) => {
-			append($$anchor, root_1());
+		var consequent_2 = ($$anchor) => {
+			var div_4 = root_1();
+			var node_2 = child(div_4);
+			var consequent_1 = ($$anchor) => {
+				append($$anchor, text$3("This template has unsaved changes in an editor. Save or discard them to make a workbook from it."));
+			};
+			var alternate = ($$anchor) => {
+				append($$anchor, text$3("This workbook has unsaved changes in an editor. Save or discard them to run steps, tick boxes or send\n              messages."));
+			};
+			if_block(node_2, ($$render) => {
+				if (get(model).template) $$render(consequent_1);
+				else $$render(alternate, -1);
+			});
+			reset(div_4);
+			append($$anchor, div_4);
 		};
 		if_block(node_1, ($$render) => {
-			if (get(model).locked) $$render(consequent_1);
+			if (get(model).locked) $$render(consequent_2);
 		});
-		var node_2 = sibling(node_1, 2);
-		var consequent_2 = ($$anchor) => {
+		var node_3 = sibling(node_1, 2);
+		var consequent_3 = ($$anchor) => {
 			var div_5 = root_3();
 			var ul = sibling(child(div_5), 2);
 			each(ul, 21, () => get(model).warnings, index$1, ($$anchor, warning) => {
 				var li = root_2();
-				var text_1 = only_child(li, true);
-				template_effect(() => set_text(text_1, get(warning)));
+				var text_3 = only_child(li, true);
+				template_effect(() => set_text(text_3, get(warning)));
 				append($$anchor, li);
 			});
 			reset(ul);
 			reset(div_5);
 			append($$anchor, div_5);
 		};
-		if_block(node_2, ($$render) => {
-			if (get(model).warnings.length) $$render(consequent_2);
+		if_block(node_3, ($$render) => {
+			if (get(model).warnings.length) $$render(consequent_3);
 		});
-		var div_6 = sibling(node_2, 2);
-		var node_3 = child(div_6);
+		var node_4 = sibling(node_3, 2);
+		var consequent_4 = ($$anchor) => {
+			TemplateForm($$anchor, {
+				get template() {
+					return get(model).template;
+				},
+				get locked() {
+					return get(model).locked;
+				},
+				onCreate: (answers) => $$props.service.createWorkbook($$props.filePath, answers)
+			});
+		};
+		if_block(node_4, ($$render) => {
+			if (get(model).template) $$render(consequent_4);
+		});
+		var node_5 = sibling(node_4, 2);
+		var consequent_5 = ($$anchor) => {
+			var div_6 = root_4();
+			var span = child(div_6);
+			var text_4 = only_child(span);
+			var button = sibling(span, 2);
+			reset(div_6);
+			template_effect(() => set_text(text_4, `Made from ${get(model).origin.name ?? ""}. The template has changed since this workbook was made.`));
+			delegated("click", button, () => $$props.service.openTemplate($$props.filePath));
+			append($$anchor, div_6);
+		};
+		var consequent_6 = ($$anchor) => {
+			var p = root_5();
+			var text_5 = only_child(p);
+			template_effect(() => {
+				set_attribute(p, "data-origin", get(model).origin.state);
+				set_text(text_5, `Made from ${get(model).origin.name ?? ""}${get(model).origin.state === "missing" ? ", which is no longer there." : " · template unchanged"}`);
+			});
+			append($$anchor, p);
+		};
+		if_block(node_5, ($$render) => {
+			if (get(model).origin?.state === "changed") $$render(consequent_5);
+			else if (get(model).origin) $$render(consequent_6, 1);
+		});
+		var div_7 = sibling(node_5, 2);
+		var node_6 = child(div_7);
 		{
 			let $0 = /* @__PURE__ */ user_derived(() => ({
 				nonce: get(model).nonce,
 				component: Block
 			}));
-			Markdown_1(node_3, {
+			Markdown_1(node_6, {
 				get md() {
 					return get(model).markdown;
 				},
@@ -20213,48 +20560,49 @@ function Workbook($$anchor, $$props) {
 				}
 			});
 		}
-		reset(div_6);
+		reset(div_7);
 		append($$anchor, fragment);
 	};
 	if_block(node, ($$render) => {
 		if (get(model)?.error) $$render(consequent);
-		else if (get(model)) $$render(consequent_3, 1);
+		else if (get(model)) $$render(consequent_7, 1);
 	});
 	reset(div_2);
 	reset(div_1);
 	bind_this(div_1, ($$value) => scroller = $$value, () => scroller);
-	var div_7 = sibling(div_1, 2);
-	var node_4 = child(div_7);
-	var consequent_4 = ($$anchor) => {
-		var div_8 = root_5();
-		var span = child(div_8);
-		var text_2 = only_child(sibling(child(span)), true);
-		reset(span);
-		var button = sibling(span, 2);
-		reset(div_8);
-		template_effect(() => set_text(text_2, get(askStep)));
-		delegated("click", button, () => set(askStep, null));
-		append($$anchor, div_8);
+	var div_8 = sibling(div_1, 2);
+	var node_7 = child(div_8);
+	var consequent_8 = ($$anchor) => {
+		var div_9 = root_7();
+		var span_1 = child(div_9);
+		var text_6 = only_child(sibling(child(span_1)), true);
+		reset(span_1);
+		var button_1 = sibling(span_1, 2);
+		reset(div_9);
+		template_effect(() => set_text(text_6, get(askStep)));
+		delegated("click", button_1, () => set(askStep, null));
+		append($$anchor, div_9);
 	};
-	if_block(node_4, ($$render) => {
-		if (get(askStep)) $$render(consequent_4);
+	if_block(node_7, ($$render) => {
+		if (get(askStep)) $$render(consequent_8);
 	});
-	var div_9 = sibling(node_4, 2);
-	var div_10 = child(div_9);
-	element$1(child(div_10), () => "slot", false, ($$element, $$anchor) => {
+	var div_10 = sibling(node_7, 2);
+	var div_11 = child(div_10);
+	element$1(child(div_11), () => "slot", false, ($$element, $$anchor) => {
 		attribute_effect($$element, () => ({ name: "composer" }));
 	});
+	reset(div_11);
+	var button_2 = sibling(div_11, 2);
 	reset(div_10);
-	var button_1 = sibling(div_10, 2);
-	reset(div_9);
-	var text_3 = only_child(sibling(div_9, 2));
-	reset(div_7);
+	var text_7 = only_child(sibling(div_10, 2));
+	reset(div_8);
 	reset(div);
 	template_effect(() => {
-		button_1.disabled = !get(model) || get(model).error || get(model).locked;
-		set_text(text_3, `${sendKeys} sends. Your LLM reads the workbook and replies in it.`);
+		set_attribute(div_8, "hidden", !!get(model)?.template);
+		button_2.disabled = !get(model) || get(model).error || get(model).locked;
+		set_text(text_7, `${sendKeys} sends. Your LLM reads the workbook and replies in it.`);
 	});
-	delegated("click", button_1, send);
+	delegated("click", button_2, send);
 	append($$anchor, div);
 	return pop($$exports);
 }
@@ -20287,150 +20635,10 @@ function sitesAllow(sites, url) {
 		return pattern.startsWith("*.") ? host === pattern.slice(2) || host.endsWith(pattern.slice(1)) : host === pattern;
 	});
 }
-// workbook/disk.ts
-var READ_CAP = 65536;
-var messageOf$1 = (e) => e instanceof Error ? e.message : String(e);
-var codeOf$1 = (e) => typeof e === "object" && e !== null && "code" in e ? String(e.code) : void 0;
-function realish(p) {
-	let head = p;
-	const tail = [];
-	for (;;) try {
-		return node_path.default.join(node_fs.default.realpathSync(head), ...tail);
-	} catch {
-		const parent = node_path.default.dirname(head);
-		if (parent === head) return p;
-		tail.unshift(node_path.default.basename(head));
-		head = parent;
-	}
-}
-function inside(root, p) {
-	const rel = node_path.default.relative(root, p);
-	return rel === "" || !rel.startsWith("..") && !node_path.default.isAbsolute(rel);
-}
-/**
-* Resolves a path a workbook names (a run block's script, a file block, a relative link) against
-* the workbook's folder, and keeps it inside `root` (the project that holds the workbook). `ext`,
-* when given, is the extension it must have.
-*/
-function resolveInProject(root, docPath, rel, opts = {}) {
-	const name = String(rel || "").trim();
-	if (!name) return {
-		ok: false,
-		reason: "no path given"
-	};
-	if (node_path.default.isAbsolute(name) || name.startsWith("~")) return {
-		ok: false,
-		reason: `"${name}" must be relative to the workbook`
-	};
-	if (opts.ext && !name.endsWith(opts.ext)) return {
-		ok: false,
-		reason: `"${name}" must end in ${opts.ext}`
-	};
-	const abs = node_path.default.resolve(node_path.default.dirname(docPath), name);
-	if (!inside(realish(root), realish(abs))) return {
-		ok: false,
-		reason: `"${name}" is outside this project`
-	};
-	return {
-		ok: true,
-		abs
-	};
-}
-/** Reads a text file, cut at `cap` bytes. */
-function readCapped(abs, cap = READ_CAP) {
-	let fd;
-	try {
-		const stat = node_fs.default.statSync(abs);
-		if (!stat.isFile()) return {
-			ok: false,
-			missing: false,
-			reason: "not a file"
-		};
-		fd = node_fs.default.openSync(abs, "r");
-		const size = Math.min(stat.size, cap);
-		const buf = node_buffer.Buffer.alloc(size);
-		node_fs.default.readSync(fd, buf, 0, size, 0);
-		return {
-			ok: true,
-			text: buf.toString("utf8"),
-			truncated: stat.size > cap,
-			mtimeMs: stat.mtimeMs
-		};
-	} catch (e) {
-		if (codeOf$1(e) === "ENOENT") return {
-			ok: false,
-			missing: true,
-			reason: "not written yet"
-		};
-		return {
-			ok: false,
-			missing: false,
-			reason: messageOf$1(e)
-		};
-	} finally {
-		if (fd !== void 0) node_fs.default.closeSync(fd);
-	}
-}
-/**
-* Applies `edit` to a workbook safely. `edit` takes the file's text and returns the new text, or
-* null to leave it alone. The new text goes to a temporary file beside the workbook, which is
-* renamed over it only if nothing else wrote the workbook in between; otherwise it reads again and
-* retries, up to three times. A symlinked workbook is written through to the file it points to,
-* and the file keeps its permissions.
-*/
-function writeDoc(filePath, edit) {
-	let real = filePath;
-	try {
-		for (let hops = 0; hops < 8 && node_fs.default.lstatSync(real).isSymbolicLink(); hops++) real = node_path.default.resolve(node_path.default.dirname(real), node_fs.default.readlinkSync(real));
-	} catch (e) {
-		return {
-			ok: false,
-			reason: messageOf$1(e)
-		};
-	}
-	for (let attempt = 0; attempt < 3; attempt++) {
-		let before;
-		try {
-			before = node_fs.default.readFileSync(real, "utf8");
-		} catch (e) {
-			return {
-				ok: false,
-				reason: messageOf$1(e)
-			};
-		}
-		const next = edit(before);
-		if (next === null || next === before) return {
-			ok: true,
-			changed: false
-		};
-		const tmp = node_path.default.join(node_path.default.dirname(real), `.${node_path.default.basename(real)}.${process.pid}.${Date.now()}.tmp`);
-		try {
-			node_fs.default.writeFileSync(tmp, next, {
-				mode: node_fs.default.statSync(real).mode & 511,
-				flag: "wx"
-			});
-			if (node_fs.default.readFileSync(real, "utf8") !== before) {
-				node_fs.default.rmSync(tmp, { force: true });
-				continue;
-			}
-			node_fs.default.renameSync(tmp, real);
-			return {
-				ok: true,
-				changed: true
-			};
-		} catch (e) {
-			node_fs.default.rmSync(tmp, { force: true });
-			return {
-				ok: false,
-				reason: messageOf$1(e)
-			};
-		}
-	}
-	return {
-		ok: false,
-		reason: "the workbook kept changing while Tranquil was writing to it; try again"
-	};
-}
+// ../deno/workbook-file.ts
+var WORKBOOK_SUFFIX = ".workbook.md";
+/** A workbook's path or file name without the ending: its data folder, or that folder's name. */
+var workbookName = (file) => file.endsWith(".workbook.md") ? file.slice(0, -12) : file;
 // workbook/format.ts
 var BLOCK_KINDS = [
 	"run",
@@ -20441,8 +20649,16 @@ var BLOCK_KINDS = [
 ];
 var STEP_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 var FENCE = /^(`{3,}|~{3,})(.*)$/;
+var KEY_VALUE = /^([A-Za-z][\w-]*):\s*(.*)$/;
 var TASK = /^(\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+)\[( |x|X)\]\s/;
 var isBlockKind = (word) => BLOCK_KINDS.includes(word);
+/** The lines of `text` without their endings, LF or CRLF. Nothing else here looks for a `\r`. */
+var linesOf = (text) => text.split("\n").map((line) => line.endsWith("\r") ? line.slice(0, -1) : line);
+/** Whether `line` closes a fence opened with `marker`: only the marker's character, at least as many. */
+function closesFence(line, marker) {
+	const run = line.trimEnd();
+	return run.length >= marker.length && run === marker[0].repeat(run.length);
+}
 function unquote(s) {
 	const t = s.trim();
 	if (t.length >= 2 && (t[0] === "\"" && t.endsWith("\"") || t[0] === "'" && t.endsWith("'"))) return t.slice(1, -1);
@@ -20466,7 +20682,7 @@ function parseFrontMatter(lines) {
 	let item = null;
 	for (const raw of lines) {
 		if (raw.trim() === "" || raw.trim().startsWith("#")) continue;
-		const top = raw.match(/^([A-Za-z][\w-]*):\s*(.*)$/);
+		const top = raw.match(KEY_VALUE);
 		if (top) {
 			list = null;
 			item = null;
@@ -20478,7 +20694,7 @@ function parseFrontMatter(lines) {
 		}
 		const entry = raw.match(/^\s+-\s+(.*)$/);
 		if (entry && list) {
-			const pair = entry[1].match(/^([A-Za-z][\w-]*):\s*(.*)$/);
+			const pair = entry[1].match(KEY_VALUE);
 			if (pair) {
 				item = { [pair[1]]: scalar(pair[2]) };
 				list.push(item);
@@ -20520,20 +20736,15 @@ function parseInfo(info) {
 function parseDoc(text) {
 	const src = String(text);
 	const warnings = [];
-	const lines = src.split("\n");
-	const starts = [];
-	let at = 0;
-	for (const l of lines) {
-		starts.push(at);
-		at += l.length + 1;
-	}
-	const lineText = (i) => lines[i].replace(/\r$/, "");
+	const lines = linesOf(src);
+	const starts = [0];
+	for (let nl = src.indexOf("\n"); nl >= 0; nl = src.indexOf("\n", nl + 1)) starts.push(nl + 1);
 	let frontMatter = {};
 	let first = 0;
-	if (lines.length > 1 && lineText(0) === "---") {
-		const close = lines.findIndex((l, i) => i > 0 && l.replace(/\r$/, "") === "---");
+	if (lines.length > 1 && lines[0] === "---") {
+		const close = lines.indexOf("---", 1);
 		if (close > 0) {
-			const fm = parseFrontMatter(lines.slice(1, close).map((l) => l.replace(/\r$/, "")));
+			const fm = parseFrontMatter(lines.slice(1, close));
 			frontMatter = fm.data;
 			warnings.push(...fm.warnings);
 			first = close + 1;
@@ -20544,9 +20755,9 @@ function parseDoc(text) {
 	const tasks = [];
 	let title = null;
 	for (let i = first; i < lines.length; i++) {
-		const open = lineText(i).match(FENCE);
+		const open = lines[i].match(FENCE);
 		if (!open) {
-			const t = lineText(i).match(TASK);
+			const t = lines[i].match(TASK);
 			if (t) tasks.push({
 				index: tasks.length,
 				line: i + 1,
@@ -20554,18 +20765,17 @@ function parseDoc(text) {
 				offset: starts[i] + t[1].length + 1
 			});
 			if (title === null) {
-				const h = lineText(i).match(/^#\s+(.+?)\s*#*\s*$/);
+				const h = lines[i].match(/^#\s+(.+?)\s*#*\s*$/);
 				if (h) title = h[1];
 			}
 			continue;
 		}
 		const marker = open[1];
-		const close = new RegExp(`^${marker[0] === "`" ? "`" : "~"}{${marker.length},}\\s*$`);
 		let j = i + 1;
-		while (j < lines.length && !close.test(lineText(j))) j++;
+		while (j < lines.length && !closesFence(lines[j], marker)) j++;
 		const closed = j < lines.length;
-		const body = lines.slice(i + 1, j).map((l) => l.replace(/\r$/, "")).join("\n");
-		const end = closed ? starts[j] + lineText(j).length : src.length;
+		const body = lines.slice(i + 1, j).join("\n");
+		const end = closed ? starts[j] + lines[j].length : src.length;
 		const info = parseInfo(open[2]);
 		if (isBlockKind(info.kind)) {
 			if (!closed) warnings.push(`line ${i + 1}: the ${info.kind} block has no closing fence`);
@@ -20650,9 +20860,9 @@ function renderSource(text, doc, nonce) {
 	}
 	return out.join("\n");
 }
-var OUTPUT_CAP = 16e3;
 var OUTPUT_HEAD = 4e3;
 var OUTPUT_TAIL = 12e3;
+var OUTPUT_CAP = 16e3;
 var eol = (text) => text.includes("\r\n") ? "\r\n" : "\n";
 var withEol = (block, nl) => nl === "\n" ? block : block.replace(/\n/g, nl);
 /** Text with CRLF and CR as LF, and control characters other than tab and newline dropped. */
@@ -20730,6 +20940,419 @@ function insertMessage(text, block, stepId) {
 	}
 	return after(text, last.end, block);
 }
+var INPUT_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+var TEMPLATE_KEYS = {
+	template: true,
+	name: true,
+	folder: true,
+	inputs: true
+};
+var TAKEN = {
+	...TEMPLATE_KEYS,
+	from: true,
+	"from-hash": true,
+	rules: true,
+	date: true,
+	time: true
+};
+/** One of the front-matter keys Tranquil knows, by its name: a misspelled one doesn't compile. */
+var known = (frontMatter, key) => frontMatter[key];
+var TOKEN = /\{\{([a-z][a-z0-9-]*)\}\}/g;
+var ID_RULES = [
+	[({ input }) => !INPUT_ID.test(input.id), ({ input }) => `input id "${input.id}" must be kebab-case and start with a letter`],
+	[({ input }) => Object.hasOwn(TAKEN, input.id), ({ input }) => `input id "${input.id}" is a name Tranquil uses itself`],
+	[({ input, frontMatter }) => Object.hasOwn(frontMatter, input.id), ({ input }) => `input id "${input.id}" is already a key in this front matter`],
+	[({ input, earlier }) => earlier.includes(input.id), ({ input }) => `input id "${input.id}" is used twice`]
+];
+var INPUT_RULES = [[({ input }) => input.choices.length > 0 && input.default !== "" && !input.choices.includes(input.default), ({ input }) => `${input.label}: its default, "${input.default}", isn't one of its choices`]];
+var ANSWER_RULES = [
+	[({ typed }) => /[\r\n]/.test(typed), ({ input }) => `${input.label} can't hold a line break.`],
+	[({ input, answer }) => input.required && answer === "", ({ input }) => `${input.label} is required.`],
+	[({ input, answer }) => input.choices.length > 0 && !input.choices.includes(answer), ({ input }) => `${input.label} must be one of: ${input.choices.join(", ")}.`]
+];
+/** What the first of `rules` to find something wrong with `subject` says, or undefined when none does. */
+function firstProblem(rules, subject) {
+	return rules.find(([wrong]) => wrong(subject))?.[1](subject);
+}
+var isText = (value) => typeof value === "string";
+var words = (value) => isText(value) && value.trim() ? value.trim() : null;
+/** Whether the workbook is a template: Tranquil never runs its steps or writes to it. */
+var isTemplate = (doc) => known(doc.frontMatter, "template") === true;
+/** The template a workbook says it was made from, and its hash then, or null when it names none. */
+function originOf(doc) {
+	const path = known(doc.frontMatter, "from");
+	const hash = known(doc.frontMatter, "from-hash");
+	return isText(path) && isText(hash) ? {
+		path,
+		hash
+	} : null;
+}
+/**
+* One item of `inputs:` as an input, or what is wrong with how it is written. This is where the
+* front matter's untyped values become a TemplateInput.
+*/
+function readInput(item, n) {
+	if (typeof item !== "object" || Array.isArray(item)) return `input ${n + 1} must start with "- id:"`;
+	const id = words(item.id);
+	const label = words(item.label);
+	if (!id || !label) return `input ${n + 1} needs an id and a label`;
+	const choices = Array.isArray(item.choices) ? item.choices : [];
+	if (item.choices !== void 0 && !choices.length) return `${label}: choices must be a list, as in "choices: [basic, pro]"`;
+	const preset = typeof item.default === "boolean" ? String(item.default) : words(item.default) ?? "";
+	return {
+		id,
+		label,
+		required: item.required === true,
+		default: preset,
+		choices
+	};
+}
+/** What a template declares, or null for a workbook that isn't one. Anything wrong is in `problems`. */
+function templateOf(doc) {
+	if (!isTemplate(doc)) return null;
+	const frontMatter = doc.frontMatter;
+	const declared = known(frontMatter, "inputs") ?? [];
+	const read = Array.isArray(declared) ? declared.map(readInput) : ["inputs: must be a list, each item starting with \"- id:\""];
+	const inputs = read.filter((item) => !isText(item));
+	const checked = inputs.map((input, n) => ({
+		input,
+		frontMatter,
+		earlier: inputs.slice(0, n).map((other) => other.id)
+	}));
+	const problems = [...read.filter(isText), ...checked.flatMap((one) => [firstProblem(ID_RULES, one), firstProblem(INPUT_RULES, one)]).filter(isText)];
+	return {
+		name: words(known(frontMatter, "name")),
+		folder: words(known(frontMatter, "folder")),
+		inputs,
+		problems
+	};
+}
+var two = (n) => String(n).padStart(2, "0");
+/** A file name from text a person typed: no path separators, colons, control characters or leading dots. */
+function cleanName(text) {
+	return workbookName(text.replace(/[/\\:\u0000-\u001f\u007f]/g, "-")).trim().replace(/^\.+/, "");
+}
+/** The front matter of `text` as its entries: each top-level key with the lines under it, as written. */
+function frontMatterEntries(text, doc) {
+	const head = linesOf(text.slice(0, doc.bodyStart));
+	return head.slice(1, head.lastIndexOf("---")).reduce((entries, line) => {
+		const key = line.match(KEY_VALUE)?.[1] ?? null;
+		const last = entries.at(-1);
+		if (key !== null || !last) entries.push({
+			key,
+			lines: [line]
+		});
+		else last.lines.push(line);
+		return entries;
+	}, []);
+}
+/**
+* A new workbook's text and file name, made from a template's text and the answers to its
+* inputs. `{{date}}`, `{{time}}` and each `{{<input id>}}` are filled everywhere, inside fences
+* too, in one pass, so an answer that itself holds a token stays as typed; any other `{{…}}` is
+* left alone. The front matter loses the keys only a template has and gains `from:`,
+* `from-hash:` and one key per input. An answer left out takes the input's default, or the
+* first of its choices.
+*/
+function stampWorkbook(templateText, answers, now, from) {
+	const doc = parseDoc(templateText);
+	const template = templateOf(doc);
+	if (!template) return {
+		ok: false,
+		reason: "This workbook isn't a template: its front matter has no \"template: true\"."
+	};
+	if (template.problems.length) return {
+		ok: false,
+		reason: `The template has a problem: ${template.problems[0]}.`
+	};
+	const answered = template.inputs.map((input) => {
+		const typed = answers[input.id] ?? (input.default || input.choices[0] || "");
+		return {
+			input,
+			typed,
+			answer: cleanText(typed).trim()
+		};
+	});
+	const refused = answered.map((one) => firstProblem(ANSWER_RULES, one)).find(isText);
+	if (refused) return {
+		ok: false,
+		reason: refused
+	};
+	const given = Object.fromEntries(answered.map(({ input, answer }) => [input.id, answer]));
+	const builtIn = {
+		date: `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`,
+		time: `${two(now.getHours())}:${two(now.getMinutes())}`
+	};
+	const tokens = {
+		...given,
+		...builtIn
+	};
+	const fill = (text) => text.replace(TOKEN, (whole, key) => Object.hasOwn(tokens, key) ? tokens[key] : whole);
+	const kept = frontMatterEntries(templateText, doc).filter((entry) => entry.key === null || !Object.hasOwn(TEMPLATE_KEYS, entry.key)).flatMap((entry) => entry.lines).map(fill);
+	const origin = {
+		from: from.path,
+		"from-hash": from.hash
+	};
+	const added = Object.entries({
+		...origin,
+		...given
+	}).map(([key, value]) => `${key}: "${value}"`);
+	const text = [
+		"---",
+		...kept,
+		...added,
+		"---",
+		""
+	].join(eol(templateText)) + fill(templateText.slice(doc.bodyStart));
+	const base = workbookName(from.path.split("/").pop() ?? "");
+	const name = cleanName(template.name ? fill(template.name) : `${base}-${builtIn.date}`);
+	if (!name) return {
+		ok: false,
+		reason: "The template's name: gives an empty file name."
+	};
+	return {
+		ok: true,
+		text,
+		name,
+		answers: given
+	};
+}
+// workbook/disk.ts
+var READ_CAP = 65536;
+var SKIPPED_FOLDERS = ["node_modules", ".git"];
+/** A file's hash as a workbook records it: the first 16 hex characters of its text's SHA-256. */
+var hashOf = (text) => node_crypto.default.createHash("sha256").update(text).digest("hex").slice(0, 16);
+/** What went wrong, in words: an error's message, or whatever was thrown. */
+var messageOf = (e) => e instanceof Error ? e.message : String(e);
+var codeOf$1 = (e) => typeof e === "object" && e !== null && "code" in e ? String(e.code) : void 0;
+function realish(p) {
+	let head = p;
+	const tail = [];
+	for (;;) try {
+		return node_path.default.join(node_fs.default.realpathSync(head), ...tail);
+	} catch {
+		const parent = node_path.default.dirname(head);
+		if (parent === head) return p;
+		tail.unshift(node_path.default.basename(head));
+		head = parent;
+	}
+}
+function inside(root, p) {
+	const rel = node_path.default.relative(root, p);
+	return rel === "" || !rel.startsWith("..") && !node_path.default.isAbsolute(rel);
+}
+/**
+* Resolves a path a workbook names (a run block's script, a file block, a relative link) against
+* the workbook's folder, and keeps it inside `root` (the project that holds the workbook). `ext`,
+* when given, is the extension it must have.
+*/
+function resolveInProject(root, docPath, rel, opts = {}) {
+	const name = String(rel || "").trim();
+	if (!name) return {
+		ok: false,
+		reason: "no path given"
+	};
+	if (node_path.default.isAbsolute(name) || name.startsWith("~")) return {
+		ok: false,
+		reason: `"${name}" must be relative to the workbook`
+	};
+	if (opts.ext && !name.endsWith(opts.ext)) return {
+		ok: false,
+		reason: `"${name}" must end in ${opts.ext}`
+	};
+	const abs = node_path.default.resolve(node_path.default.dirname(docPath), name);
+	if (!inside(realish(root), realish(abs))) return {
+		ok: false,
+		reason: `"${name}" is outside this project`
+	};
+	return {
+		ok: true,
+		abs
+	};
+}
+/** Reads a text file, cut at `cap` bytes. */
+function readCapped(abs, cap = READ_CAP) {
+	let fd;
+	try {
+		const stat = node_fs.default.statSync(abs);
+		if (!stat.isFile()) return {
+			ok: false,
+			missing: false,
+			reason: "not a file"
+		};
+		fd = node_fs.default.openSync(abs, "r");
+		const size = Math.min(stat.size, cap);
+		const buf = node_buffer.Buffer.alloc(size);
+		node_fs.default.readSync(fd, buf, 0, size, 0);
+		return {
+			ok: true,
+			text: buf.toString("utf8"),
+			truncated: stat.size > cap,
+			mtimeMs: stat.mtimeMs
+		};
+	} catch (e) {
+		if (codeOf$1(e) === "ENOENT") return {
+			ok: false,
+			missing: true,
+			reason: "not written yet"
+		};
+		return {
+			ok: false,
+			missing: false,
+			reason: messageOf(e)
+		};
+	} finally {
+		if (fd !== void 0) node_fs.default.closeSync(fd);
+	}
+}
+/**
+* Applies `edit` to a workbook safely. `edit` takes the file's text and returns the new text, or
+* null to leave it alone. The new text goes to a temporary file beside the workbook, which is
+* renamed over it only if nothing else wrote the workbook in between; otherwise it reads again and
+* retries, up to three times. A symlinked workbook is written through to the file it points to,
+* and the file keeps its permissions.
+*/
+function writeDoc(filePath, edit) {
+	let real = filePath;
+	try {
+		for (let hops = 0; hops < 8 && node_fs.default.lstatSync(real).isSymbolicLink(); hops++) real = node_path.default.resolve(node_path.default.dirname(real), node_fs.default.readlinkSync(real));
+	} catch (e) {
+		return {
+			ok: false,
+			reason: messageOf(e)
+		};
+	}
+	for (let attempt = 0; attempt < 3; attempt++) {
+		let before;
+		try {
+			before = node_fs.default.readFileSync(real, "utf8");
+		} catch (e) {
+			return {
+				ok: false,
+				reason: messageOf(e)
+			};
+		}
+		const next = edit(before);
+		if (next === null || next === before) return {
+			ok: true,
+			changed: false
+		};
+		const tmp = node_path.default.join(node_path.default.dirname(real), `.${node_path.default.basename(real)}.${process.pid}.${Date.now()}.tmp`);
+		try {
+			node_fs.default.writeFileSync(tmp, next, {
+				mode: node_fs.default.statSync(real).mode & 511,
+				flag: "wx"
+			});
+			if (node_fs.default.readFileSync(real, "utf8") !== before) {
+				node_fs.default.rmSync(tmp, { force: true });
+				continue;
+			}
+			node_fs.default.renameSync(tmp, real);
+			return {
+				ok: true,
+				changed: true
+			};
+		} catch (e) {
+			node_fs.default.rmSync(tmp, { force: true });
+			return {
+				ok: false,
+				reason: messageOf(e)
+			};
+		}
+	}
+	return {
+		ok: false,
+		reason: "the workbook kept changing while Tranquil was writing to it; try again"
+	};
+}
+var sameOnDisk = (name) => name.normalize("NFC").toLowerCase();
+/**
+* The first of `name`, `name-2`, `name-3` and so on that nothing in a folder has, as a workbook
+* file or as a data folder. `entries` is the folder's contents, read once: the candidates are
+* checked against that list, not the disk, and one of the first `entries.length + 1` is free.
+*/
+function freeName(name, entries) {
+	const taken = new Set(entries.map(sameOnDisk));
+	const free = (candidate) => !taken.has(sameOnDisk(candidate + ".workbook.md")) && !taken.has(sameOnDisk(candidate));
+	let candidate = name;
+	for (let n = 2; !free(candidate); n++) candidate = `${name}-${n}`;
+	return candidate;
+}
+/**
+* Makes a workbook from the template at `templatePath` and the answers to its inputs: the file,
+* under a name nothing has yet, its data folder beside it, and the answers in the folder's
+* `inputs.json`, where a script reads them without parsing Markdown. It goes in the template's
+* `folder:`, kept inside `root` like every other path, or beside the template. The template is
+* only read.
+*/
+function createWorkbook(root, templatePath, answers, now) {
+	let text;
+	try {
+		text = node_fs.default.readFileSync(templatePath, "utf8");
+	} catch (e) {
+		return {
+			ok: false,
+			reason: `Can't read the template: ${messageOf(e)}`
+		};
+	}
+	const folder = templateOf(parseDoc(text))?.folder;
+	const target = folder ? resolveInProject(root, templatePath, folder) : null;
+	if (target && !target.ok) return {
+		ok: false,
+		reason: `The template's folder: ${target.reason}.`
+	};
+	const dir = target ? target.abs : node_path.default.dirname(templatePath);
+	const from = {
+		path: node_path.default.relative(dir, templatePath).split(node_path.default.sep).join("/"),
+		hash: hashOf(text)
+	};
+	const stamped = stampWorkbook(text, answers, now, from);
+	if (!stamped.ok) return stamped;
+	try {
+		node_fs.default.mkdirSync(dir, { recursive: true });
+		const name = freeName(stamped.name, node_fs.default.readdirSync(dir));
+		const file = node_path.default.join(dir, name + WORKBOOK_SUFFIX);
+		const data = node_path.default.join(dir, name);
+		node_fs.default.writeFileSync(file, stamped.text, { flag: "wx" });
+		node_fs.default.mkdirSync(data);
+		node_fs.default.writeFileSync(node_path.default.join(data, "inputs.json"), JSON.stringify(stamped.answers, null, 2) + "\n");
+		return {
+			ok: true,
+			path: file
+		};
+	} catch (e) {
+		return {
+			ok: false,
+			reason: `Couldn't make the workbook: ${messageOf(e)}`
+		};
+	}
+}
+/**
+* The templates under `roots` (a project's folders), sorted. Folders are read one at a time
+* without blocking the window. `node_modules` and `.git` are skipped, and links aren't
+* followed, so the search can't loop or leave the project.
+*/
+async function findTemplates(roots) {
+	const found = [];
+	const pending = [...roots];
+	for (let dir = pending.pop(); dir !== void 0; dir = pending.pop()) {
+		let entries;
+		try {
+			entries = await node_fs.default.promises.readdir(dir, { withFileTypes: true });
+		} catch {
+			continue;
+		}
+		for (const entry of entries) {
+			const full = node_path.default.join(dir, entry.name);
+			if (entry.isDirectory()) {
+				if (!SKIPPED_FOLDERS.includes(entry.name)) pending.push(full);
+			} else if (entry.isFile() && entry.name.endsWith(".workbook.md")) {
+				if (isTemplate(parseDoc(await node_fs.default.promises.readFile(full, "utf8").catch(() => "")))) found.push(full);
+			}
+		}
+	}
+	return found.sort();
+}
 // workbook/signatures.ts
 var codeOf = (e) => typeof e === "object" && e !== null && "code" in e ? String(e.code) : void 0;
 /** The signing key, made on first use: 32 random bytes, readable by this user only. */
@@ -20792,7 +21415,6 @@ function outputState(raw, labels) {
 	const isRunState = (s) => Object.hasOwn(labels, s);
 	return isRunState(raw) ? raw : null;
 }
-var messageOf = (e) => e instanceof Error ? e.message : String(e);
 function timeOf(ms) {
 	return new Date(ms).toLocaleTimeString([], {
 		hour: "2-digit",
@@ -20816,8 +21438,6 @@ function grantSummary(grants) {
 	if (grants.clipboard) parts.push("uses the clipboard");
 	return parts.length ? parts.join(" · ") : "no permissions";
 }
-/** A script's hash as outputs record it: the first 16 hex characters of its SHA-256. */
-var hashOf = (text) => node_crypto.default.createHash("sha256").update(text).digest("hex").slice(0, 16);
 var firstLine = (text) => (String(text).split("\n").find((l) => l.trim()) || "").trim();
 /** A signed output's body split into its text and its result, when it has one. */
 function splitResult(block) {
@@ -20985,7 +21605,7 @@ function createWorkbookService(deps) {
 			blocked: anySite ? "This step works on any web page. Go to one in the tab to the right." : `This step works on ${sites.join(", ")}. Open it with the button above.`
 		};
 	}
-	function runModel(filePath, block, outputs, watch) {
+	function runModel(filePath, block, outputs, watch, template) {
 		const now = block.id === void 0 ? void 0 : live.get(runKey(filePath, block.id));
 		const run = {
 			kind: "run",
@@ -21016,7 +21636,7 @@ function createWorkbookService(deps) {
 				detail: deps.renderGrants(g).join("\n"),
 				error: false
 			};
-			pages = stepPages(filePath, block, g);
+			if (!template) pages = stepPages(filePath, block, g);
 		} catch (e) {
 			grants = {
 				summary: "no valid permission header",
@@ -21028,6 +21648,13 @@ function createWorkbookService(deps) {
 			grants,
 			source: read.text + (read.truncated ? CUT_NOTE : ""),
 			pages
+		};
+		if (template) return {
+			...run,
+			state: {
+				kind: "template",
+				script
+			}
 		};
 		const phase = block.id === void 0 ? "idle" : phaseOf(runKey(filePath, block.id));
 		if (phase !== "idle") return {
@@ -21082,7 +21709,7 @@ function createWorkbookService(deps) {
 		};
 	}
 	function blockModel(filePath, block, index, ctx) {
-		if (block.kind === "run") return runModel(filePath, block, ctx.outputs, ctx.watch);
+		if (block.kind === "run") return runModel(filePath, block, ctx.outputs, ctx.watch, ctx.template);
 		if (block.kind === "file") return fileModel(filePath, block, ctx.watch);
 		const at = Date.parse(block.attrs.at || "");
 		const time = Number.isNaN(at) ? "" : timeOf(at);
@@ -21123,6 +21750,32 @@ function createWorkbookService(deps) {
 			hasResult
 		};
 	}
+	/**
+	* The template a workbook says it was made from (`from:` and `from-hash:`), and whether that
+	* template is still as it was. The template joins the files whose change redraws the workbook.
+	*/
+	function originOf$1(filePath, doc, watch) {
+		const origin = originOf(doc);
+		if (!origin) return null;
+		const name = workbookName(node_path.default.basename(origin.path));
+		const res = resolve(filePath, origin.path);
+		if (!res.ok) return {
+			name,
+			state: "missing"
+		};
+		watch.add(res.abs);
+		try {
+			return {
+				name,
+				state: hashOf(node_fs.default.readFileSync(res.abs, "utf8")) === origin.hash ? "unchanged" : "changed"
+			};
+		} catch {
+			return {
+				name,
+				state: "missing"
+			};
+		}
+	}
 	/** What the view draws for a workbook, and every file whose change should redraw it. */
 	function readWorkbook(filePath) {
 		const title = node_path.default.basename(filePath);
@@ -21149,21 +21802,31 @@ function createWorkbookService(deps) {
 			newestThread.add(lastMessage);
 			if (doc.blocks[lastMessage + 1]?.kind === "reply") newestThread.add(lastMessage + 1);
 		}
+		const template = templateOf(doc);
 		const ctx = {
 			outputs,
 			watch,
-			newestThread
+			newestThread,
+			template: template !== null
 		};
 		const nonce = node_crypto.default.randomBytes(8).toString("hex");
 		return {
 			model: {
 				title: doc.title || title,
-				warnings: doc.warnings,
+				warnings: [...doc.warnings, ...(template?.problems ?? []).map((problem) => `template: ${problem}`)],
 				locked: isLocked,
 				tasks: doc.tasks.map((t) => t.checked),
 				markdown: renderSource(text, doc, nonce),
 				nonce,
-				blocks: doc.blocks.map((b, i) => blockModel(filePath, b, i, ctx))
+				blocks: doc.blocks.map((b, i) => blockModel(filePath, b, i, ctx)),
+				template: template && { inputs: template.inputs.map(({ id, label, required, choices, default: preset }) => ({
+					id,
+					label,
+					required,
+					value: preset || choices[0] || "",
+					choices
+				})) },
+				origin: template ? null : originOf$1(filePath, doc, watch)
 			},
 			watch
 		};
@@ -21216,7 +21879,10 @@ function createWorkbookService(deps) {
 			}
 		};
 	}
-	/** Writes an edit to the workbook, or says why it can't. Returns whether it was written. */
+	/**
+	* Writes an edit to the workbook, or says why it can't. Returns whether it was written. A
+	* template is left as it is, whatever asked: workbooks are made from it, and it records nothing.
+	*/
 	function write(filePath, edit) {
 		if (locked(filePath)) {
 			pulsar.notifications.addWarning("Save or discard the workbook's unsaved changes first", {
@@ -21225,12 +21891,16 @@ function createWorkbookService(deps) {
 			});
 			return false;
 		}
-		const result = writeDoc(filePath, edit);
+		let template = false;
+		const result = writeDoc(filePath, (text) => {
+			template = isTemplate(parseDoc(text));
+			return template ? null : edit(text);
+		});
 		if (!result.ok) pulsar.notifications.addError("Couldn't write the workbook", {
 			detail: result.reason,
 			dismissable: true
 		});
-		return result.ok;
+		return result.ok && !template;
 	}
 	/** A signed block's text. */
 	function signedBlock(kind, id, attrs, body) {
@@ -21242,7 +21912,10 @@ function createWorkbookService(deps) {
 			sig
 		}, text);
 	}
-	/** A step's run block as the workbook holds it now, or null (with a notice) when it can't be read. */
+	/**
+	* A step's run block as the workbook holds it now, or null: with a notice when the workbook
+	* can't be read, and without one for a template, whose steps don't run or open pages.
+	*/
 	function stepBlock(filePath, stepId) {
 		let text;
 		try {
@@ -21254,7 +21927,9 @@ function createWorkbookService(deps) {
 			});
 			return null;
 		}
-		return parseDoc(text).blocks.find((b) => b.kind === "run" && b.id === stepId) ?? null;
+		const doc = parseDoc(text);
+		if (isTemplate(doc)) return null;
+		return doc.blocks.find((b) => b.kind === "run" && b.id === stepId) ?? null;
 	}
 	/** A step's pages as they stand now; undefined too for a header that doesn't parse. */
 	function pagesNow(filePath, block, source) {
@@ -21374,6 +22049,42 @@ function createWorkbookService(deps) {
 			});
 		}
 	}
+	/**
+	* Makes a workbook from the template at `filePath` and opens it, which shows it as a workbook
+	* (Agent mode). The template is read from disk, so one with unsaved changes in an editor is
+	* turned away. Resolves to why it couldn't be made, or null.
+	*/
+	async function createWorkbook$1(filePath, answers) {
+		if (locked(filePath)) return "Save or discard the template's unsaved changes first.";
+		const [root] = pulsar.project.relativizePath(filePath);
+		const made = createWorkbook(root || node_path.default.dirname(filePath), filePath, answers, /* @__PURE__ */ new Date());
+		if (!made.ok) return made.reason;
+		await pulsar.workspace.open(made.path);
+		return null;
+	}
+	/** Opens the template a workbook was made from. Which one is read from the workbook, never the view. */
+	function openTemplate(filePath) {
+		let origin;
+		try {
+			origin = originOf(parseDoc(node_fs.default.readFileSync(filePath, "utf8")));
+		} catch {
+			return;
+		}
+		const res = resolve(filePath, origin?.path);
+		if (res.ok) pulsar.workspace.open(res.abs);
+		else pulsar.notifications.addWarning("Can't open the template", {
+			detail: res.reason,
+			dismissable: true
+		});
+	}
+	/** The templates in the project's folders, for Workbook: New to list. */
+	async function templates() {
+		return (await findTemplates(pulsar.project.getPaths())).map((file) => ({
+			path: file,
+			name: workbookName(node_path.default.basename(file)),
+			relative: pulsar.project.relativizePath(file)[1]
+		}));
+	}
 	return {
 		watchWorkbook,
 		runStep,
@@ -21381,17 +22092,28 @@ function createWorkbookService(deps) {
 		answerPrompt,
 		toggleTask: toggleTask$1,
 		sendMessage,
-		openLink
+		openLink,
+		createWorkbook: createWorkbook$1,
+		openTemplate,
+		templates
 	};
 }
 // workbook/main.js
+/** @typedef {import("./types/pane.ts").SavedWorkbook} SavedWorkbook */
+/** @typedef {import("./types/pane.ts").WorkbookPaneOptions} WorkbookPaneOptions */
+/** @typedef {import("./types/pane.ts").TemplatePickerOptions} TemplatePickerOptions */
+/** @typedef {import("./types/pane.ts").TemplatePickerPanel} TemplatePickerPanel */
 /**
 * The pane a `*.workbook.md` opens in. `saved` is what the pane last saved (its file and scroll);
 * `service` is the workbook service (service.ts); `composer` is the message box the loader made (a
 * Pulsar text editor, slotted in); `css` is the built stylesheet; `deserializer` is the name
-* Pulsar restores the pane by; `themeMode` says whether the app's theme is light or dark.
+* Pulsar restores the pane by; `themeMode` says whether the app's theme is light or dark, and
+* `onThemeChange` when to ask again.
+* @param {SavedWorkbook} saved
+* @param {WorkbookPaneOptions} options
+* @returns {SveltePane<Record<string, unknown>>}
 */
-function workbookPane(saved, { service, composer, css, deserializer, themeMode }) {
+function workbookPane(saved, { service, composer, css, deserializer, themeMode, onThemeChange }) {
 	const { filePath, scrollTop = 0 } = saved;
 	return new SveltePane({
 		component: Workbook,
@@ -21403,9 +22125,10 @@ function workbookPane(saved, { service, composer, css, deserializer, themeMode }
 		},
 		css,
 		themeMode,
+		onThemeChange,
 		className: "tranquil-workbook",
 		uri: filePath,
-		title: filePath.split(/[\\/]/).pop(),
+		title: filePath.split(/[\\/]/).pop() ?? filePath,
 		iconName: "workbook",
 		allowedLocations: ["center", "right"],
 		serialize: (state) => ({
@@ -21417,5 +22140,29 @@ function workbookPane(saved, { service, composer, css, deserializer, themeMode }
 		onDestroy: composer.destroy
 	});
 }
+/**
+* Workbook: New's list of templates, as an element for a modal panel. `templates` is what the
+* service found; `onPick(template)` and `onCancel()` say how it ended; `css` and `themeMode` are
+* as for the pane. The caller shows `element`, calls `focus()`, and `destroy()` when it is done.
+* @param {TemplatePickerOptions} options
+* @returns {TemplatePickerPanel}
+*/
+function templatePicker({ templates, onPick, onCancel, css, themeMode }) {
+	const element = document.createElement("div");
+	element.className = "tranquil-new-workbook";
+	const ui = mountInShadow(element, TemplatePicker, {
+		templates,
+		onPick,
+		onCancel
+	}, css);
+	flushSync();
+	ui.setMode(themeMode());
+	return {
+		element,
+		focus: () => ui.component.focus(),
+		destroy: () => ui.destroy()
+	};
+}
 exports.createWorkbookService = createWorkbookService;
+exports.templatePicker = templatePicker;
 exports.workbookPane = workbookPane;

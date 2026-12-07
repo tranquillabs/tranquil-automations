@@ -1,13 +1,22 @@
 // Every read and write a workbook makes goes through here, so each one gets the same checks. No
 // Pulsar: the caller passes the project root, which keeps this testable.
 import { Buffer } from "node:buffer";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import type { CappedRead, Resolved, Written } from "./types/disk.ts";
+import { WORKBOOK_SUFFIX } from "tranquil-automations/deno/workbook-file.ts";
+import { isTemplate, parseDoc, stampWorkbook, templateOf } from "./format.ts";
+import type { CappedRead, Created, Resolved, Written } from "./types/disk.ts";
 
 export const READ_CAP = 64 * 1024;
+// Folders a search for templates never enters.
+const SKIPPED_FOLDERS: readonly string[] = ["node_modules", ".git"];
 
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/** A file's hash as a workbook records it: the first 16 hex characters of its text's SHA-256. */
+export const hashOf = (text: string): string => crypto.createHash("sha256").update(text).digest("hex").slice(0, 16);
+
+/** What went wrong, in words: an error's message, or whatever was thrown. */
+export const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 const codeOf = (
   e: unknown,
 ) => (typeof e === "object" && e !== null && "code" in e ? String(e.code) : undefined);
@@ -119,4 +128,89 @@ export function writeDoc(filePath: string, edit: (text: string) => string | null
     }
   }
   return { ok: false, reason: "the workbook kept changing while Tranquil was writing to it; try again" };
+}
+
+// A name as a disk that ignores case and accent forms compares it (macOS's default does).
+const sameOnDisk = (name: string) => name.normalize("NFC").toLowerCase();
+
+/**
+ * The first of `name`, `name-2`, `name-3` and so on that nothing in a folder has, as a workbook
+ * file or as a data folder. `entries` is the folder's contents, read once: the candidates are
+ * checked against that list, not the disk, and one of the first `entries.length + 1` is free.
+ */
+export function freeName(name: string, entries: readonly string[]): string {
+  const taken = new Set(entries.map(sameOnDisk));
+  const free = (candidate: string) =>
+    !taken.has(sameOnDisk(candidate + WORKBOOK_SUFFIX)) && !taken.has(sameOnDisk(candidate));
+  let candidate = name;
+  for (let n = 2; !free(candidate); n++) candidate = `${name}-${n}`;
+  return candidate;
+}
+
+/**
+ * Makes a workbook from the template at `templatePath` and the answers to its inputs: the file,
+ * under a name nothing has yet, its data folder beside it, and the answers in the folder's
+ * `inputs.json`, where a script reads them without parsing Markdown. It goes in the template's
+ * `folder:`, kept inside `root` like every other path, or beside the template. The template is
+ * only read.
+ */
+export function createWorkbook(
+  root: string,
+  templatePath: string,
+  answers: Readonly<Record<string, string | undefined>>,
+  now: Date,
+): Created {
+  let text: string;
+  try {
+    text = fs.readFileSync(templatePath, "utf8");
+  } catch (e) {
+    return { ok: false, reason: `Can't read the template: ${messageOf(e)}` };
+  }
+  const folder = templateOf(parseDoc(text))?.folder;
+  const target = folder ? resolveInProject(root, templatePath, folder) : null;
+  if (target && !target.ok) return { ok: false, reason: `The template's folder: ${target.reason}.` };
+  const dir = target ? target.abs : path.dirname(templatePath);
+  const from = { path: path.relative(dir, templatePath).split(path.sep).join("/"), hash: hashOf(text) };
+  const stamped = stampWorkbook(text, answers, now, from);
+  if (!stamped.ok) return stamped;
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const name = freeName(stamped.name, fs.readdirSync(dir));
+    const file = path.join(dir, name + WORKBOOK_SUFFIX);
+    const data = path.join(dir, name);
+    fs.writeFileSync(file, stamped.text, { flag: "wx" }); // never over a file made since the folder was read
+    fs.mkdirSync(data);
+    fs.writeFileSync(path.join(data, "inputs.json"), JSON.stringify(stamped.answers, null, 2) + "\n");
+    return { ok: true, path: file };
+  } catch (e) {
+    return { ok: false, reason: `Couldn't make the workbook: ${messageOf(e)}` };
+  }
+}
+
+/**
+ * The templates under `roots` (a project's folders), sorted. Folders are read one at a time
+ * without blocking the window. `node_modules` and `.git` are skipped, and links aren't
+ * followed, so the search can't loop or leave the project.
+ */
+export async function findTemplates(roots: readonly string[]): Promise<string[]> {
+  const found: string[] = [];
+  const pending = [...roots];
+  for (let dir = pending.pop(); dir !== undefined; dir = pending.pop()) {
+    let entries: fs.Dirent[];
+    try {
+      entries = await fs.promises.readdir(dir, { withFileTypes: true });
+    } catch {
+      continue; // a folder that can't be read holds no templates to offer
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!SKIPPED_FOLDERS.includes(entry.name)) pending.push(full);
+      } else if (entry.isFile() && entry.name.endsWith(WORKBOOK_SUFFIX)) {
+        const text = await fs.promises.readFile(full, "utf8").catch(() => "");
+        if (isTemplate(parseDoc(text))) found.push(full);
+      }
+    }
+  }
+  return found.sort();
 }

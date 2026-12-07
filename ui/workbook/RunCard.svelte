@@ -5,7 +5,8 @@
   // ran. Run is offered when the run machine allows it from the step's phase (run-machine.ts) and
   // no editor holds unsaved changes to the workbook. A step that uses the browser (`pages`) also
   // has a button for each page it can open to the workbook's right, and offers Run only while
-  // the page showing there is one it may act on; otherwise it says what to do.
+  // the page showing there is one it may act on; otherwise it says what to do. A template's step
+  // shows its script, permissions and source, and has nothing to click: it never runs.
   //
   // While the step runs, the card also shows what its run asks the person (the permissions
   // prompt, a script's ui.confirm) and tells them (ui.notify), where any other run uses toasts.
@@ -38,12 +39,14 @@
       {#if state.kind === "changed"}
         <span class="badge preset-tonal-warning">script changed since this run</span>
       {/if}
+      {#if state.kind !== "template"}
       <span class="ml-auto flex gap-2">
         <button type="button" class="btn btn-sm preset-tonal-surface" onclick={() => onAsk(run.id)}>Ask about this step</button>
         <button type="button" class="btn btn-sm preset-filled-primary-500" disabled={locked || !can(phase, "run") || !!pages?.blocked} onclick={() => onRun(run.id)}>
           {RUN_LABELS[phase]}
         </button>
       </span>
+      {/if}
     {/if}
   </div>
   {#if pages}

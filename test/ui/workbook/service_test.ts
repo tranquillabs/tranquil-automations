@@ -2,7 +2,8 @@
 // manager: what a workbook draws as, running a step and the signed output it writes, "changed
 // since this run", messages, ticks, forged blocks, refusing to write over unsaved edits, and a
 // browser step's pages: what its card opens, and running only on a page its script may act on;
-// and what a step's run asks and tells the person, shown in its card.
+// what a step's run asks and tells the person, shown in its card; and templates: the form, steps
+// that don't run, making a workbook, and the workbook saying when its template has changed.
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@^1";
 import type { Webview } from "tranquil-automations/types/browser-pages.ts";
 import type { PermissionsModule } from "tranquil-automations/types/permissions.ts";
@@ -93,6 +94,8 @@ function setup(options: SetupOptions = {}) {
   const doc = `${dir}/try.workbook.md`;
   Deno.writeTextFileSync(doc, WORKBOOK.replace("run hello", `run hello${options.runInfo ? ` ${options.runInfo}` : ""}`));
   const notices: string[] = [];
+  /** What the service opened in the workspace. */
+  const files: string[] = [];
   const editor: EditorLike = {
     getPath: () => doc,
     isModified: () => Boolean(options.modified),
@@ -100,14 +103,14 @@ function setup(options: SetupOptions = {}) {
   };
   const pulsar: PulsarLike = {
     getConfigDirPath: () => dir,
-    project: { relativizePath: (p) => [dir, p.slice(dir.length + 1)] },
+    project: { relativizePath: (p) => [dir, p.slice(dir.length + 1)], getPaths: () => [dir] },
     workspace: {
       getTextEditors: () => [editor],
       observeTextEditors: (fn) => {
         fn(editor);
         return { dispose() {} };
       },
-      open: () => Promise.resolve(undefined),
+      open: (uri) => Promise.resolve(void files.push(uri)),
     },
     notifications: {
       addWarning: (m) => notices.push(`warning: ${m}`),
@@ -176,7 +179,7 @@ function setup(options: SetupOptions = {}) {
     tabs,
     showWorkbook: (filePath) => void shows.push(filePath),
   });
-  return { dir, doc, service, notices, runs, runTabs, runPrompts, shows, right, opened, showRight, finish: gate.resolve };
+  return { dir, doc, service, notices, files, runs, runTabs, runPrompts, shows, right, opened, showRight, finish: gate.resolve };
 }
 
 /** The model the service draws for the workbook right now. */
@@ -465,4 +468,127 @@ Deno.test("the card keeps a run's newest notices", async () => {
   finish();
   await run;
   stop();
+});
+
+// --- Templates ---------------------------------------------------------------------------------
+
+const TEMPLATE = [
+  "---",
+  "template: true",
+  'name: "{{customer}}"',
+  "inputs:",
+  "  - id: customer",
+  "    label: Customer",
+  "    required: true",
+  "  - id: plan",
+  "    label: Plan",
+  "    choices: [basic, pro]",
+  "---",
+  "",
+  "# {{customer}}",
+  "",
+  "```run hello",
+  "scripts/hello.ts",
+  "```",
+  "",
+  "- [ ] Done",
+  "",
+].join("\n");
+
+/** The setup's project with a template in it, beside the workbook. */
+function withTemplate(options: SetupOptions = {}) {
+  const made = setup(options);
+  const template = `${made.dir}/new.workbook.md`;
+  Deno.writeTextFileSync(template, TEMPLATE);
+  return { ...made, template };
+}
+
+Deno.test("a template draws its form, and its steps show what they would run without running", async () => {
+  const { service, template, runs } = withTemplate({ permissions: "tabs sites=example.com" });
+  const model = await drawn(service, template);
+  assertEquals(model.template, {
+    inputs: [
+      { id: "customer", label: "Customer", required: true, value: "", choices: [] },
+      { id: "plan", label: "Plan", required: false, value: "basic", choices: ["basic", "pro"] },
+    ],
+  });
+  assertEquals(model.origin, null);
+  const run = model.blocks[0];
+  assert(run.kind === "run" && run.state.kind === "template");
+  assertEquals(run.state.script.grants.summary, "reads pages · example.com");
+  assertEquals(run.state.script.pages, undefined, "no page to open: it never runs");
+
+  // Whatever the view sends, a template doesn't run and isn't written.
+  await service.runStep(template, "hello");
+  service.openPage(template, "hello", 0);
+  service.toggleTask(template, 0, false);
+  assertEquals(service.sendMessage(template, "hello?"), false);
+  assertEquals(runs, []);
+  assertEquals(Deno.readTextFileSync(template), TEMPLATE);
+});
+
+Deno.test("a template with a problem says so where the workbook's other problems show", async () => {
+  const { service, template } = withTemplate();
+  Deno.writeTextFileSync(template, TEMPLATE.replace("id: plan", "id: date"));
+  const model = await drawn(service, template);
+  assertEquals(model.warnings, ['template: input id "date" is a name Tranquil uses itself']);
+  assertEquals(await service.createWorkbook(template, { customer: "Acme" }), 'The template has a problem: input id "date" is a name Tranquil uses itself.');
+});
+
+Deno.test("the form makes a workbook and opens it, or says why it can't", async () => {
+  const { service, template, dir, files } = withTemplate();
+  assertEquals(await service.createWorkbook(template, { customer: "", plan: "pro" }), "Customer is required.");
+  assertEquals(files, [], "nothing was made or opened");
+
+  assertEquals(await service.createWorkbook(template, { customer: "Acme", plan: "pro" }), null);
+  assertEquals(files, [`${dir}/Acme.workbook.md`]);
+  assertEquals(JSON.parse(Deno.readTextFileSync(`${dir}/Acme/inputs.json`)), { customer: "Acme", plan: "pro" });
+  assertEquals(Deno.readTextFileSync(template), TEMPLATE, "the template is as it was");
+  const made = await drawn(service, files[0]);
+  assertEquals([made.title, made.template], ["Acme", null], "an ordinary workbook, whose steps run");
+  assert(made.blocks[0].kind === "run" && made.blocks[0].state.kind === "new");
+});
+
+Deno.test("a template with unsaved changes in an editor makes no workbook", async () => {
+  // The setup's editor is on its workbook, so the template is written there.
+  const { service, doc, files } = setup({ modified: true });
+  Deno.writeTextFileSync(doc, TEMPLATE);
+  assertEquals(await service.createWorkbook(doc, { customer: "Acme" }), "Save or discard the template's unsaved changes first.");
+  assertEquals(files, []);
+});
+
+Deno.test("a workbook says which template it was made from, and when that has changed or gone", async () => {
+  const { service, template, files } = withTemplate();
+  await service.createWorkbook(template, { customer: "Acme" });
+  const [workbook] = files;
+  assertEquals((await drawn(service, workbook)).origin, { name: "new", state: "unchanged" });
+  service.openTemplate(workbook);
+  assertEquals(files, [workbook, template]);
+
+  Deno.writeTextFileSync(template, TEMPLATE + "\nOne more line.\n");
+  assertEquals((await drawn(service, workbook)).origin, { name: "new", state: "changed" });
+  Deno.removeSync(template);
+  assertEquals((await drawn(service, workbook)).origin, { name: "new", state: "missing" });
+});
+
+Deno.test("a workbook redraws when the template it was made from changes", async () => {
+  const { service, template, files } = withTemplate();
+  await service.createWorkbook(template, { customer: "Acme" });
+  const states: (string | undefined)[] = [];
+  const changed = Promise.withResolvers<void>();
+  const stop = service.watchWorkbook(files[0], (m) => {
+    if (m.error === undefined) states.push(m.origin?.state);
+    if (states.at(-1) === "changed") changed.resolve();
+  });
+  await new Promise((r) => setTimeout(r, 50)); // the first draw, and its watchers
+  Deno.writeTextFileSync(template, TEMPLATE + "\nOne more line.\n");
+  await changed.promise;
+  stop();
+  assertEquals([states[0], states.at(-1)], ["unchanged", "changed"]);
+});
+
+Deno.test("the project's templates are listed by name and by path in the project", async () => {
+  const { service, template } = withTemplate();
+  // try.workbook.md, the setup's own, is a plain workbook.
+  assertEquals(await service.templates(), [{ path: template, name: "new", relative: "new.workbook.md" }]);
 });

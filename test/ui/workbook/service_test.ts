@@ -1,10 +1,12 @@
 // The workbook service (ui/workbook/service.ts, ADR-0030) with stand-ins for Pulsar and the run
 // manager: what a workbook draws as, running a step and the signed output it writes, "changed
 // since this run", messages, ticks, forged blocks, refusing to write over unsaved edits, and a
-// browser step's pages: what its card opens, and running only on a page its script may act on.
+// browser step's pages: what its card opens, and running only on a page its script may act on;
+// and what a step's run asks and tells the person, shown in its card.
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@^1";
 import type { Webview } from "tranquil-automations/types/browser-pages.ts";
 import type { PermissionsModule } from "tranquil-automations/types/permissions.ts";
+import type { RunPrompts } from "tranquil-automations/types/run-prompts.ts";
 import type { WorkbookTab } from "tranquil-automations/types/run-tab.ts";
 import type { RunTextModule } from "tranquil-automations/types/run-text.ts";
 import type { TriggersModule } from "tranquil-automations/types/triggers.ts";
@@ -114,6 +116,10 @@ function setup(options: SetupOptions = {}) {
   };
   const runs: string[] = [];
   const runTabs: (WorkbookTab | undefined)[] = [];
+  /** How each run was told to ask and tell the person. */
+  const runPrompts: RunPrompts[] = [];
+  /** The workbooks brought to the front of their pane. */
+  const shows: string[] = [];
   const right: { tab: WorkbookTab | null } = { tab: null };
   const opened: (string | null)[] = [];
   const tabs: WorkbookTabs = {
@@ -128,9 +134,10 @@ function setup(options: SetupOptions = {}) {
   const gate = Promise.withResolvers<void>();
   if (!options.hold) gate.resolve();
   const runManager: RunManagerLike = {
-    run: ({ scriptPath, trigger, tab }) => {
+    run: ({ scriptPath, trigger, tab, prompts }) => {
       runs.push(`${scriptPath} ${trigger}`);
       runTabs.push(tab);
+      if (prompts) runPrompts.push(prompts);
       if (options.fail) return Promise.reject(new Error(options.fail));
       if (options.refuse) {
         const refusal: RunRecord = { runId: "r", scriptPath, trigger, state: "cancelled", startedAt: 1_000 };
@@ -167,8 +174,9 @@ function setup(options: SetupOptions = {}) {
     renderGrants: perms.renderGrants,
     workbookTrigger: triggers.workbookTrigger,
     tabs,
+    showWorkbook: (filePath) => void shows.push(filePath),
   });
-  return { dir, doc, service, notices, runs, runTabs, right, opened, showRight, finish: gate.resolve };
+  return { dir, doc, service, notices, runs, runTabs, runPrompts, shows, right, opened, showRight, finish: gate.resolve };
 }
 
 /** The model the service draws for the workbook right now. */
@@ -183,11 +191,16 @@ async function drawn(service: ReturnType<typeof setup>["service"], doc: string) 
   return m;
 }
 
-/** The step's state as the service draws it now. */
-async function stepState(service: ReturnType<typeof setup>["service"], doc: string) {
+/** The step's run card as the service draws it now. */
+async function stepCard(service: ReturnType<typeof setup>["service"], doc: string) {
   const run = (await drawn(service, doc)).blocks[0];
   assert(run.kind === "run");
-  return run.state;
+  return run;
+}
+
+/** The step's state as the service draws it now. */
+async function stepState(service: ReturnType<typeof setup>["service"], doc: string) {
+  return (await stepCard(service, doc)).state;
 }
 
 Deno.test("a workbook draws as Markdown with placeholders, and a model per block", async () => {
@@ -376,4 +389,80 @@ Deno.test("page= on the run block names the page the card opens, on one of the s
     off.service.openPage(off.doc, "hello", 0);
     assertEquals([off.runs, off.opened], [[], []], "it opens nothing and can't run");
   }
+});
+
+const QUESTION = { title: "hello.ts asks:", detail: "Send <b>it</b>?", yes: "Allow", no: "Deny" };
+
+Deno.test("what a step's run asks and tells shows in its card while it runs, not as toasts", async () => {
+  const { service, doc, notices, runPrompts, shows, finish } = setup({ hold: true });
+  const stop = service.watchWorkbook(doc, () => {}); // the workbook is open in a view
+  const run = service.runStep(doc, "hello");
+  await new Promise((r) => setTimeout(r, 0));
+  const [prompts] = runPrompts;
+  assert(prompts, "the run is given the card's prompts");
+
+  const first = prompts.ask(QUESTION);
+  prompts.notify("success", "Saved **3** rows");
+  let card = await stepCard(service, doc);
+  assertEquals(card.prompts, [{ number: 1, ...QUESTION }], "as text: the card draws it as written");
+  assertEquals(card.notices, [{ level: "success", message: "Saved **3** rows" }]);
+  assertEquals(shows, [doc], "the workbook is brought to the front for the question");
+
+  service.answerPrompt(doc, "hello", 99, true);
+  assertEquals((await stepCard(service, doc)).prompts.length, 1, "an answer to another question does nothing");
+  service.answerPrompt(doc, "hello", 1, true);
+  assertEquals(await first.answer, true);
+  service.answerPrompt(doc, "hello", 1, false);
+  assertEquals(await first.answer, true, "the first answer stands");
+  assertEquals((await stepCard(service, doc)).prompts, []);
+
+  // Two at once both show; closing one (out of time) answers it no and leaves the other.
+  const second = prompts.ask(QUESTION);
+  const third = prompts.ask({ ...QUESTION, detail: "And this?" });
+  assertEquals((await stepCard(service, doc)).prompts.map((p) => p.number), [2, 3]);
+  second.close();
+  assertEquals(await second.answer, false);
+  assertEquals((await stepCard(service, doc)).prompts.map((p) => [p.number, p.detail]), [[3, "And this?"]]);
+
+  // A run that was refused or failed says so in its output, so the card's prompts raise nothing.
+  prompts.refused("hello.ts declares no permissions", "Add a header.", "run-1");
+  prompts.failed("Automation failed: hello.ts", "boom", "run-1");
+  assertEquals(notices, []);
+
+  finish();
+  await run;
+  assertEquals(await third.answer, false, "the run is over, so what it was still asking is answered no");
+  card = await stepCard(service, doc);
+  assertEquals([card.prompts, card.notices], [[], []], "the card is clear again; the output holds what the run told");
+  assertEquals(await prompts.ask(QUESTION).answer, false, "a question after the run is answered no");
+  stop();
+});
+
+Deno.test("a question nobody can see a card for is answered no", async () => {
+  const { service, doc, runPrompts, shows, finish } = setup({ hold: true });
+  const run = service.runStep(doc, "hello");
+  await new Promise((r) => setTimeout(r, 0));
+  const [prompts] = runPrompts;
+  assertEquals(await prompts.ask(QUESTION).answer, false, "no view is open on the workbook");
+  assertEquals(shows, []);
+
+  const stop = service.watchWorkbook(doc, () => {});
+  const asked = prompts.ask(QUESTION);
+  stop(); // the last view closes
+  assertEquals(await asked.answer, false);
+  finish();
+  await run;
+});
+
+Deno.test("the card keeps a run's newest notices", async () => {
+  const { service, doc, runPrompts, finish } = setup({ hold: true });
+  const stop = service.watchWorkbook(doc, () => {});
+  const run = service.runStep(doc, "hello");
+  await new Promise((r) => setTimeout(r, 0));
+  for (let n = 1; n <= 25; n++) runPrompts[0].notify("info", `Row ${n}`);
+  const { notices } = await stepCard(service, doc);
+  assertEquals([notices.length, notices[0].message, notices[19].message], [20, "Row 6", "Row 25"]);
+  finish();
+  await run;
+  stop();
 });

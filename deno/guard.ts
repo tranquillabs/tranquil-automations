@@ -25,6 +25,14 @@ export function recordConfirm(answer: boolean): void {
   confirmed = answer;
 }
 
+/**
+ * What a ui.confirm leaves in the run output: the question, and whether the person allowed it.
+ * "not allowed" covers Deny, no answer in time, and a run nobody started by hand.
+ */
+export function confirmLines(message: string, answer: boolean): string {
+  return `Asked: ${message}\nAnswer: ${answer ? "allowed" : "not allowed"}`;
+}
+
 /** What a submission still needs right now: the `submit` grant, then a yes. Null when it may go ahead. */
 export function submitNeeds(): "the submit permission" | "a yes from ui.confirm" | null {
   if (!heldGrants().has("submit")) return "the submit permission";

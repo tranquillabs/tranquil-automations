@@ -5,6 +5,7 @@
 import { assertEquals, assertThrows } from "jsr:@std/assert@^1";
 import {
   canSubmit,
+  confirmLines,
   pageAddress,
   recordConfirm,
   requireSite,
@@ -116,4 +117,10 @@ Deno.test("a submission needs the submit grant and a yes to the most recent ui.c
     Deno.env.delete("TRANQUIL_GRANTS");
     recordConfirm(false);
   }
+});
+
+Deno.test("a ui.confirm leaves its question and whether it was allowed in the run output", () => {
+  assertEquals(confirmLines("Submit the order?", true), "Asked: Submit the order?\nAnswer: allowed");
+  // A no, no answer in time and a run nobody started by hand all read the same.
+  assertEquals(confirmLines("Submit the order?", false), "Asked: Submit the order?\nAnswer: not allowed");
 });

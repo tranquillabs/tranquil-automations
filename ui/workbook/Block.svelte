@@ -16,7 +16,7 @@
 
 {#if block}
   {#if block.kind === "run"}
-    <RunCard run={block} locked={wb.model.locked} isOpen={wb.isOpen} setOpen={wb.setOpen} onRun={wb.onRun} onOpenPage={wb.onOpenPage} onAsk={wb.onAsk} />
+    <RunCard run={block} locked={wb.model.locked} isOpen={wb.isOpen} setOpen={wb.setOpen} onRun={wb.onRun} onOpenPage={wb.onOpenPage} onAnswer={wb.onAnswer} onAsk={wb.onAsk} />
   {:else if block.kind === "file"}
     <FileView file={block} isOpen={wb.isOpen} setOpen={wb.setOpen} />
   {:else if block.kind === "output"}

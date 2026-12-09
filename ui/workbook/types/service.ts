@@ -31,7 +31,11 @@ export interface NoticeOptions {
 /** The parts of Pulsar's `atom` the service uses. */
 export interface PulsarLike {
   getConfigDirPath(): string;
-  project: { relativizePath(p: string): [string | null, string] };
+  project: {
+    relativizePath(p: string): [string | null, string];
+    /** The project's folders. */
+    getPaths(): string[];
+  };
   workspace: {
     getTextEditors(): EditorLike[];
     observeTextEditors(fn: (editor: EditorLike) => void): Disposable;
@@ -154,11 +158,12 @@ export interface ScriptModel {
  * Where a step stands, one kind per thing its run card draws. `refused`: it can't run (a missing
  * id, a path outside the project, no script), and the card says why. `new`: it hasn't run yet.
  * `current`: its last output came from the script as it is now. `changed`: the script changed
- * since then. `running`: it's in a run, at `phase`.
+ * since then. `running`: it's in a run, at `phase`. `template`: it's a step of a template, which
+ * shows what it would run and never runs.
  */
 export type StepState =
   | { kind: "refused"; reason: string }
-  | { kind: "new" | "current" | "changed"; script: ScriptModel }
+  | { kind: "new" | "current" | "changed" | "template"; script: ScriptModel }
   | { kind: "running"; phase: ActivePhase; script: ScriptModel };
 
 /** A question a step's run is asking the person: the permissions prompt, or a script's ui.confirm. */
@@ -230,6 +235,40 @@ export interface UnverifiedModel {
 
 export type BlockModel = RunModel | FileModel | OutputModel | EntryModel | UnverifiedModel;
 
+/** One field of a template's New Workbook form. */
+export interface InputModel {
+  id: string;
+  label: string;
+  required: boolean;
+  /** What the field starts with: the input's default, or the first of its choices. */
+  value: string;
+  /** The answers allowed, drawn as a list to pick from; empty for a text field. */
+  choices: string[];
+}
+
+/** A template's form. */
+export interface TemplateModel {
+  inputs: InputModel[];
+}
+
+/**
+ * The template a workbook was made from, by its name, and how it stands now: as it was when the
+ * workbook was made, changed since, or no longer where the workbook says it is.
+ */
+export interface OriginModel {
+  name: string;
+  state: "unchanged" | "changed" | "missing";
+}
+
+/** A template in the project, as Workbook: New lists it. */
+export interface TemplateEntry {
+  path: string;
+  /** Its file name without the workbook ending. */
+  name: string;
+  /** Its path within the project. */
+  relative: string;
+}
+
 export type WorkbookModel =
   | { title: string; error: string }
   | {
@@ -245,6 +284,10 @@ export type WorkbookModel =
     nonce: string;
     /** Every block's model, by its index in the document. */
     blocks: BlockModel[];
+    /** The New Workbook form, when this workbook is a template; such a workbook is never written. */
+    template: TemplateModel | null;
+    /** The template this workbook was made from, when it was made from one. */
+    origin: OriginModel | null;
   };
 
 export interface WorkbookService {
@@ -257,4 +300,13 @@ export interface WorkbookService {
   toggleTask(filePath: string, index: number, wasChecked: boolean): void;
   sendMessage(filePath: string, text: string, stepId?: string | null): boolean;
   openLink(filePath: string, href: string): void;
+  /**
+   * Makes a workbook from the template at `filePath` and the form's answers, by input id, and
+   * opens it. Resolves to why it couldn't, for the form to show, or null once it's open.
+   */
+  createWorkbook(filePath: string, answers: Record<string, string>): Promise<string | null>;
+  /** Opens the template the workbook at `filePath` was made from. */
+  openTemplate(filePath: string): void;
+  /** The templates in the project's folders. */
+  templates(): Promise<TemplateEntry[]>;
 }

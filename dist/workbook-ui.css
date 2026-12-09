@@ -17,6 +17,19 @@
       --tw-ring-offset-width: 0px;
       --tw-ring-offset-color: #fff;
       --tw-ring-offset-shadow: 0 0 #0000;
+      --tw-blur: initial;
+      --tw-brightness: initial;
+      --tw-contrast: initial;
+      --tw-grayscale: initial;
+      --tw-hue-rotate: initial;
+      --tw-invert: initial;
+      --tw-opacity: initial;
+      --tw-saturate: initial;
+      --tw-sepia: initial;
+      --tw-drop-shadow: initial;
+      --tw-drop-shadow-color: initial;
+      --tw-drop-shadow-alpha: 100%;
+      --tw-drop-shadow-size: initial;
     }
 }
 }
@@ -550,6 +563,40 @@ pre code, .ec-line code {
 .my-3 {
     margin-block: calc(var(--spacing) * 3);
   }
+.select {
+    --field-size: var(--text-base);
+    background-color: var(--color-surface-50-950);
+    color: var(--color-surface-950-50);
+    border-radius: var(--radius-base);
+    width: 100%;
+    font-size: var(--field-size);
+    line-height: var(--field-size);
+    padding-block: calc((var(--field-size) - calc(var(--spacing) * .5)) / 2);
+    --tw-ring-inset: inset;
+    --tw-ring-color: var(--color-surface-300-700);
+    --tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 var(--default-ring-width) var(--tw-ring-color, currentColor);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+    border-width: 0;
+    outline-color: #0000;
+    display: block;
+  }
+.select:active, .select:focus, .select:focus-within {
+    --tw-ring-color: var(--color-primary-500);
+  }
+.select optgroup {
+    background-color: var(--color-surface-50-950);
+    color: var(--color-surface-950-50);
+  }
+.select optgroup > * + *, .select optgroup option:first-of-type {
+    margin-top: calc(var(--spacing) * 2);
+  }
+.select optgroup option:last-child {
+    margin-bottom: calc(var(--spacing) * 2) !important;
+  }
+.select option {
+    background-color: var(--color-surface-50-950);
+    color: var(--color-surface-950-50);
+  }
 .label {
     width: 100%;
     display: block;
@@ -559,6 +606,9 @@ pre code, .ec-line code {
   }
 .mt-2 {
     margin-top: calc(var(--spacing) * 2);
+  }
+.mt-3 {
+    margin-top: calc(var(--spacing) * 3);
   }
 .input {
     --field-size: var(--text-base);
@@ -622,6 +672,9 @@ pre code, .ec-line code {
   }
 .mb-1 {
     margin-bottom: var(--spacing);
+  }
+.mb-3 {
+    margin-bottom: calc(var(--spacing) * 3);
   }
 .mb-4 {
     margin-bottom: calc(var(--spacing) * 4);
@@ -687,11 +740,41 @@ pre code, .ec-line code {
       filter: brightness(75%);
     }
 }
+.textarea {
+    --field-size: var(--text-base);
+    background-color: var(--color-surface-50-950);
+    color: var(--color-surface-950-50);
+    border-radius: var(--radius-container);
+    width: 100%;
+    font-size: var(--field-size);
+    line-height: var(--field-size);
+    padding-block: calc((var(--field-size) - calc(var(--spacing) * .5)) / 2);
+    padding-inline: calc((var(--field-size) - calc(var(--spacing) * .5)) / 2 + var(--spacing));
+    --tw-ring-inset: inset;
+    --tw-ring-color: var(--color-surface-300-700);
+    --tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 var(--default-ring-width) var(--tw-ring-color, currentColor);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+    border-width: 0;
+    outline-color: #0000;
+    display: block;
+  }
+.textarea::placeholder {
+    color: var(--field-placeholder);
+  }
+.textarea:active, .textarea:focus, .textarea:focus-within {
+    --tw-ring-color: var(--color-primary-500);
+  }
 .block {
     display: block;
   }
 .flex {
     display: flex;
+  }
+.grid {
+    display: grid;
+  }
+.hidden {
+    display: none;
   }
 .table {
     display: table;
@@ -745,6 +828,9 @@ pre code, .ec-line code {
     accent-color: light-dark(var(--color-brand-light), var(--color-brand-dark));
     border: 0;
   }
+.max-h-80 {
+    max-height: calc(var(--spacing) * 80);
+  }
 .placeholder {
     background-color: var(--color-surface-200-800);
     border-radius: var(--radius-base);
@@ -753,6 +839,9 @@ pre code, .ec-line code {
 .table-wrap {
     width: 100%;
     overflow: auto;
+  }
+.w-full {
+    width: 100%;
   }
 .min-w-0 {
     min-width: 0;
@@ -778,6 +867,12 @@ pre code, .ec-line code {
 .gap-2 {
     gap: calc(var(--spacing) * 2);
   }
+.gap-3 {
+    gap: calc(var(--spacing) * 3);
+  }
+.overflow-y-auto {
+    overflow-y: auto;
+  }
 .mark {
     color: var(--color-tertiary-contrast-500);
     background-color: var(--color-tertiary-500);
@@ -800,6 +895,9 @@ pre code, .ec-line code {
       filter: brightness(110%);
     }
 }
+.rounded {
+    border-radius: .25rem;
+  }
 .rounded-none {
     border-radius: 0;
   }
@@ -858,6 +956,9 @@ pre code, .ec-line code {
   }
 .p-3 {
     padding: calc(var(--spacing) * 3);
+  }
+.p-4 {
+    padding: calc(var(--spacing) * 4);
   }
 .px-3 {
     padding-inline: calc(var(--spacing) * 3);
@@ -927,13 +1028,29 @@ pre code, .ec-line code {
 .quote {
     font-style: italic;
   }
+.opacity-75 {
+    opacity: .75;
+  }
 .shadow {
     --tw-shadow: 0 1px 3px 0 var(--tw-shadow-color, #0000001a), 0 1px 2px -1px var(--tw-shadow-color, #0000001a);
     box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
   }
+.filter {
+    filter: var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, );
+  }
+.select-all {
+    -webkit-user-select: all;
+    user-select: all;
+  }
 .btn-sm {
     --btn-size: var(--text-sm);
   }
+@media (hover: hover) {
+.hover\:preset-tonal-surface:hover {
+      background-color: var(--color-surface-50-950);
+      color: var(--color-surface-950-50);
+    }
+}
 }
 :host {
   --text-scaling: 1;
@@ -1098,6 +1215,59 @@ pre code, .ec-line code {
   syntax: "*";
   inherits: false;
   initial-value: 0 0 #0000;
+}
+@property --tw-blur {
+  syntax: "*";
+  inherits: false
+}
+@property --tw-brightness {
+  syntax: "*";
+  inherits: false
+}
+@property --tw-contrast {
+  syntax: "*";
+  inherits: false
+}
+@property --tw-grayscale {
+  syntax: "*";
+  inherits: false
+}
+@property --tw-hue-rotate {
+  syntax: "*";
+  inherits: false
+}
+@property --tw-invert {
+  syntax: "*";
+  inherits: false
+}
+@property --tw-opacity {
+  syntax: "*";
+  inherits: false
+}
+@property --tw-saturate {
+  syntax: "*";
+  inherits: false
+}
+@property --tw-sepia {
+  syntax: "*";
+  inherits: false
+}
+@property --tw-drop-shadow {
+  syntax: "*";
+  inherits: false
+}
+@property --tw-drop-shadow-color {
+  syntax: "*";
+  inherits: false
+}
+@property --tw-drop-shadow-alpha {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --tw-drop-shadow-size {
+  syntax: "*";
+  inherits: false
 }
 .view.svelte-1pkf3dj {
     display: flex;

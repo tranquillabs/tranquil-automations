@@ -64,5 +64,83 @@ export interface Doc {
   warnings: string[];
 }
 
+/** The front-matter keys only a template has. A workbook made from one doesn't carry them. */
+export type TemplateKey = "template" | "name" | "folder" | "inputs";
+
+/** The front-matter keys that say which template a workbook was made from, and its hash then. */
+export type OriginKey = "from" | "from-hash";
+
+/** Every front-matter key Tranquil itself reads or writes. It ignores any other. */
+export type KnownKey = TemplateKey | OriginKey | "rules";
+
+/** The tokens Tranquil fills itself, beside one per input. */
+export type BuiltInToken = "date" | "time";
+
+/** Something a template asks for when a workbook is made from it: one entry of its `inputs:`. */
+export interface TemplateInput {
+  /** The key the answer is filed under, and the token (`{{id}}`) it fills. */
+  id: string;
+  label: string;
+  required: boolean;
+  /** What the field starts with; empty when the template gives none. */
+  default: string;
+  /** The answers allowed; empty when any text is. */
+  choices: string[];
+}
+
+/** A template (a workbook whose front matter has `template: true`), as its front matter declares it. */
+export interface Template {
+  /** The new workbook's file name, with tokens; null to name it after the template and the date. */
+  name: string | null;
+  /** Where new workbooks go, relative to the template; null for the template's own folder. */
+  folder: string | null;
+  inputs: TemplateInput[];
+  /** What is wrong with the declaration. No workbook is made while there is any. */
+  problems: string[];
+}
+
+/** The template a workbook is made from: its path relative to the workbook, and its text's hash. */
+export interface TemplateOrigin {
+  path: string;
+  hash: string;
+}
+
+/** A workbook's text made from a template, or why it can't be made. */
+export type Stamped =
+  | {
+    ok: true;
+    text: string;
+    /** Its file name, without `.workbook.md`. */
+    name: string;
+    /** Every input's answer as written, by id. */
+    answers: Record<string, string>;
+  }
+  | { ok: false; reason: string };
+
+/** A check, and what to say when it finds something wrong; both are given the thing checked. */
+export type Rule<Subject> = readonly [wrong: (subject: Subject) => boolean, say: (subject: Subject) => string];
+
+/** A template's input beside what its id is checked against. */
+export interface DeclaredInput {
+  input: TemplateInput;
+  frontMatter: FrontMatter;
+  /** The ids of the inputs declared before it. */
+  earlier: readonly string[];
+}
+
+/** An input with the answer given for it: as it was typed, and as it will be written. */
+export interface Answered {
+  input: TemplateInput;
+  typed: string;
+  answer: string;
+}
+
+/** A top-level key of the front matter with the lines under it, as written. */
+export interface FrontMatterEntry {
+  /** Null for lines before the first key. */
+  key: string | null;
+  lines: string[];
+}
+
 /** Attribute values a block is written with; undefined ones are left out. Values hold no whitespace. */
 export type BlockAttrs = Record<string, string | undefined>;

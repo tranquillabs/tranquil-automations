@@ -3,3 +3,4 @@
 // layer only through one of the two (ADR-0032).
 export { classifyLink } from "./links.ts";
 export type { LinkAction } from "./types/links.ts";
+export type { Disposable, PaneLocation, ThemeMode } from "./types/pane.ts";

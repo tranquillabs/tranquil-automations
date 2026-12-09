@@ -6,12 +6,17 @@ import {
   blockText,
   capOutput,
   insertMessage,
+  isTemplate,
   parseDoc,
   placeholder,
   renderSource,
   setOutput,
+  stampWorkbook,
+  templateOf,
   toggleTask,
 } from "tranquil-automations/ui/workbook/format.ts";
+
+import { WORKBOOK_SUFFIX, workbookName } from "tranquil-automations/deno/workbook-file.ts";
 
 const fence = "```";
 
@@ -281,4 +286,136 @@ Deno.test("insertMessage adds at the end, or after a step's output and its threa
     "x",
     "an unknown step means the end",
   );
+});
+
+Deno.test("the workbook name ending is the same where the file is opened and where it is read", () => {
+  // lib/workbook-pane.js decides what opens as a workbook before this code is loaded, so it has
+  // its own copy of the ending.
+  const loader = Deno.readTextFileSync(new URL(import.meta.resolve("tranquil-automations/lib/workbook-pane.js")));
+  assertStringIncludes(loader, `const WORKBOOK_SUFFIX = ${JSON.stringify(WORKBOOK_SUFFIX)};`);
+  assertEquals([workbookName("jobs/acme.workbook.md"), workbookName("notes.md")], ["jobs/acme", "notes.md"]);
+});
+
+// --- Templates ---------------------------------------------------------------------------------
+
+const TEMPLATE = `---
+rules: ~/.tranquil/llm/workbooks.md
+template: true
+name: "{{date}}-{{customer}}"
+inputs:
+  - id: customer
+    label: Customer name
+    required: true
+  - id: plan
+    label: Plan
+    choices: [basic, pro]
+    default: pro
+  - id: note
+    label: Note
+owner: ops
+---
+
+# New customer: {{customer}}
+
+Made on {{date}} at {{time}}. Left alone: {{unknown}} and {{ customer }}.
+
+${fence}run read-form
+scripts/{{plan}}/read-form.ts
+${fence}
+
+${fence}ts
+const who = "{{customer}}";
+${fence}
+`;
+const FROM = { path: "../templates/new-customer.workbook.md", hash: "0123456789abcdef" };
+const NOW = new Date(2026, 11, 6, 9, 5); // local time, as the tokens are
+
+Deno.test("templateOf reads what a template declares, and is null for any other workbook", () => {
+  assertEquals(templateOf(parseDoc("# Plain\n")), null);
+  assertEquals(isTemplate(parseDoc(TEMPLATE)), true);
+  assertEquals(templateOf(parseDoc(TEMPLATE)), {
+    name: "{{date}}-{{customer}}",
+    folder: null,
+    inputs: [
+      { id: "customer", label: "Customer name", required: true, default: "", choices: [] },
+      { id: "plan", label: "Plan", required: false, default: "pro", choices: ["basic", "pro"] },
+      { id: "note", label: "Note", required: false, default: "", choices: [] },
+    ],
+    problems: [],
+  });
+});
+
+Deno.test("templateOf says what is wrong with a template's inputs", () => {
+  const problemsOf = (inputs: string) =>
+    templateOf(parseDoc(`---\ntemplate: true\nowner: ops\n${inputs}\n---\n`))?.problems.join(" | ") ?? "";
+  assertStringIncludes(problemsOf("inputs: [a, b]"), 'input 1 must start with "- id:"');
+  assertStringIncludes(problemsOf("inputs:\n  - id: customer"), "input 1 needs an id and a label");
+  assertStringIncludes(problemsOf("inputs:\n  - id: Customer Name\n    label: C"), "must be kebab-case");
+  assertStringIncludes(problemsOf("inputs:\n  - id: date\n    label: D"), "a name Tranquil uses itself");
+  assertStringIncludes(problemsOf("inputs:\n  - id: owner\n    label: O"), "already a key in this front matter");
+  assertStringIncludes(problemsOf("inputs:\n  - id: a\n    label: A\n  - id: a\n    label: B"), '"a" is used twice');
+  assertStringIncludes(problemsOf("inputs:\n  - id: a\n    label: A\n    choices: basic"), "A: choices must be a list");
+  assertStringIncludes(
+    problemsOf("inputs:\n  - id: a\n    label: A\n    choices: [x, y]\n    default: z"),
+    `A: its default, "z", isn't one of its choices`,
+  );
+});
+
+Deno.test("stampWorkbook fills the tokens everywhere, once, and leaves any other braces alone", () => {
+  const made = stampWorkbook(TEMPLATE, { customer: "Acme {{date}}", plan: "basic", note: "" }, NOW, FROM);
+  assert(made.ok);
+  assertStringIncludes(made.text, "# New customer: Acme {{date}}\n", "an answer holding a token stays as typed");
+  assertStringIncludes(made.text, "Made on 2026-12-06 at 09:05. Left alone: {{unknown}} and {{ customer }}.");
+  assertStringIncludes(made.text, "scripts/basic/read-form.ts", "inside a run block");
+  assertStringIncludes(made.text, 'const who = "Acme {{date}}";', "inside any other fence");
+});
+
+Deno.test("stampWorkbook's front matter drops what only a template has, and adds where it came from and the answers", () => {
+  const made = stampWorkbook(TEMPLATE, { customer: "true", note: "[a, b]" }, NOW, FROM);
+  assert(made.ok);
+  const doc = parseDoc(made.text);
+  assertEquals(doc.frontMatter, {
+    rules: "~/.tranquil/llm/workbooks.md",
+    owner: "ops",
+    from: FROM.path,
+    "from-hash": FROM.hash,
+    customer: "true", // text, not the boolean
+    plan: "pro", // left out, so its default
+    note: "[a, b]", // text, not a list
+  });
+  assertEquals(doc.warnings, []);
+  assertEquals(isTemplate(doc), false);
+  assertEquals(made.answers, { customer: "true", plan: "pro", note: "[a, b]" });
+  assertEquals(doc.blocks.map((b) => [b.kind, b.id]), [["run", "read-form"]], "the steps are as they were");
+});
+
+Deno.test("stampWorkbook names the file from name:, cleaned, or after the template and the date", () => {
+  const nameOf = (text: string, customer: string) => {
+    const made = stampWorkbook(text, { customer }, NOW, FROM);
+    return made.ok ? made.name : made.reason;
+  };
+  assertEquals(nameOf(TEMPLATE, "Acme Ltd"), "2026-12-06-Acme Ltd");
+  assertEquals(nameOf(TEMPLATE, "a/b\\c:d"), "2026-12-06-a-b-c-d", "nothing that could leave the folder");
+  assertEquals(nameOf(TEMPLATE.replace('name: "{{date}}-{{customer}}"', 'name: "{{customer}} {{time}}.workbook.md"'), "Acme"), "Acme 09-05");
+  assertEquals(nameOf(TEMPLATE.replace('name: "{{date}}-{{customer}}"\n', ""), "Acme"), "new-customer-2026-12-06");
+  assertEquals(nameOf(TEMPLATE.replace('name: "{{date}}-{{customer}}"', 'name: "{{note}}"'), "Acme"), "The template's name: gives an empty file name.");
+});
+
+Deno.test("stampWorkbook refuses answers the template doesn't allow, a broken template, and a plain workbook", () => {
+  const reasonOf = (text: string, answers: Record<string, string>) => {
+    const made = stampWorkbook(text, answers, NOW, FROM);
+    return made.ok ? "made" : made.reason;
+  };
+  assertEquals(reasonOf(TEMPLATE, { customer: "  " }), "Customer name is required.");
+  assertEquals(reasonOf(TEMPLATE, { customer: "Acme", plan: "gold" }), "Plan must be one of: basic, pro.");
+  assertEquals(reasonOf(TEMPLATE, { customer: "Acme\n```run x" }), "Customer name can't hold a line break.");
+  assertEquals(reasonOf(TEMPLATE.replace("id: plan", "id: time"), { customer: "Acme" }), 'The template has a problem: input id "time" is a name Tranquil uses itself.');
+  assertStringIncludes(reasonOf("# Plain\n", {}), "isn't a template");
+});
+
+Deno.test("stampWorkbook keeps a CRLF template CRLF", () => {
+  const made = stampWorkbook(TEMPLATE.replace(/\n/g, "\r\n"), { customer: "Acme" }, NOW, FROM);
+  assert(made.ok);
+  assertEquals(made.text.replace(/\r\n/g, "").includes("\n"), false, "no bare LF");
+  assertEquals(parseDoc(made.text).frontMatter.customer, "Acme");
 });

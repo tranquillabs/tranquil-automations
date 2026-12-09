@@ -1,28 +1,45 @@
 // A Pulsar pane item whose content is a Svelte component, drawn in a shadow root (mount.js). It
 // holds everything Pulsar asks of a pane item, so a feature brings only its component, and
-// nothing here knows about any one feature. The component gets `setTitle(title)` as a prop and may
-// export `serialize()`, whose result is saved with the pane. Elements Pulsar draws, such as a text
-// editor, need the app's own stylesheets, so they stay outside the shadow root: pass them as
-// `slots` and the component shows each with a `<slot name="…">`.
+// nothing here knows about any one feature, or reaches for Pulsar itself: what it needs of the
+// app is passed in. The component gets `setTitle(title)` as a prop and may export `serialize()`,
+// whose result is saved with the pane. Elements Pulsar draws, such as a text editor, need the
+// app's own stylesheets, so they stay outside the shadow root: pass them as `slots` and the
+// component shows each with a `<slot name="…">`.
 
 import { mountInShadow } from "./mount.js";
 
-/** A minimal event emitter: `on` returns what Pulsar expects of a subscription (a disposable). */
-function emitter() {
-  const handlers = new Map();
+/** @typedef {import("./types/pane.ts").Disposable} Disposable */
+/** @typedef {import("./types/pane.ts").PaneLocation} PaneLocation */
+/**
+ * @template Value
+ * @typedef {import("./types/pane.ts").Listeners<Value>} Listeners
+ */
+/**
+ * @template {Record<string, unknown>} Props
+ * @typedef {import("./types/svelte-pane.ts").PaneOptions<Props>} PaneOptions
+ */
+
+/**
+ * The listeners for one kind of event. `add` returns what Pulsar expects of a subscription.
+ * @template Value
+ * @returns {Listeners<Value>}
+ */
+function listeners() {
+  /** @type {Set<(value: Value) => void>} */
+  const fns = new Set();
   return {
-    on(name, fn) {
-      if (!handlers.has(name)) handlers.set(name, new Set());
-      handlers.get(name).add(fn);
-      return { dispose: () => handlers.get(name)?.delete(fn) };
+    add(fn) {
+      fns.add(fn);
+      return { dispose: () => void fns.delete(fn) };
     },
-    emit(name, value) {
-      for (const fn of handlers.get(name) ?? []) fn(value);
+    emit(value) {
+      for (const fn of fns) fn(value);
     },
-    clear: () => handlers.clear(),
+    clear: () => fns.clear(),
   };
 }
 
+/** @template {Record<string, unknown>} Props */
 export class SveltePane {
   /**
    * `component` and `props` are what to draw; `css` is the built stylesheet; `className` goes on
@@ -30,13 +47,16 @@ export class SveltePane {
    * questions, and `serialize(saved)` builds the saved state (with its `deserializer`) from what
    * the component's own `serialize()` returned. `slots` maps slot names to light-DOM elements, and
    * `onDestroy` runs when the pane closes. `themeMode()` says whether the app's theme is "light" or
-   * "dark" (tranquil-browser lib/theme-mode.js), asked again whenever the active themes change.
+   * "dark" (tranquil-browser lib/theme-mode.js), asked again whenever `onThemeChange` reports that
+   * the active themes changed.
+   * @param {PaneOptions<Props>} options
    */
   constructor({
     component,
-    props = {},
+    props,
     css,
     themeMode,
+    onThemeChange,
     className,
     uri,
     title,
@@ -46,7 +66,12 @@ export class SveltePane {
     slots = {},
     onDestroy,
   }) {
-    this.events = emitter();
+    /** @type {Listeners<string>} */
+    this.titleChanged = listeners();
+    /** @type {Listeners<void>} */
+    this.pendingEnded = listeners();
+    /** @type {Listeners<void>} */
+    this.destroyed = listeners();
     this.onDestroyed = onDestroy;
     this.uri = uri;
     this.title = title;
@@ -63,65 +88,90 @@ export class SveltePane {
       el.slot = name;
       this.element.append(el);
     }
-    this.ui = mountInShadow(this.element, component, { ...props, setTitle: (t) => this.setTitle(t) }, css);
+    const setTitle = (/** @type {string} */ next) => this.setTitle(next);
+    this.ui = mountInShadow(this.element, component, { ...props, setTitle }, css);
     this.ui.setMode(themeMode());
-    this.themes = atom.themes.onDidChangeActiveThemes(() => this.ui.setMode(themeMode()));
+    this.themes = onThemeChange(() => this.ui.setMode(themeMode()));
   }
 
+  /**
+   * @param {string} title
+   * @returns {void}
+   */
   setTitle(title) {
     if (!title || title === this.title) return;
     this.title = title;
-    this.events.emit("did-change-title", title);
+    this.titleChanged.emit(title);
   }
 
+  /** @returns {string} */
   getTitle() {
     return this.title;
   }
 
+  /**
+   * @param {(title: string) => void} fn
+   * @returns {Disposable}
+   */
   onDidChangeTitle(fn) {
-    return this.events.on("did-change-title", fn);
+    return this.titleChanged.add(fn);
   }
 
+  /** @returns {string} */
   getURI() {
     return this.uri;
   }
 
+  /** @returns {string} */
   getPath() {
     return this.uri;
   }
 
+  /** @returns {string} */
   getIconName() {
     return this.iconName;
   }
 
+  /** @returns {PaneLocation[]} */
   getAllowedLocations() {
     return this.allowedLocations;
   }
 
+  /** @returns {void} */
   terminatePendingState() {
     if (!this.pending) return;
     this.pending = false;
-    this.events.emit("did-terminate-pending-state");
+    this.pendingEnded.emit();
   }
 
+  /**
+   * @param {() => void} fn
+   * @returns {Disposable}
+   */
   onDidTerminatePendingState(fn) {
-    return this.events.on("did-terminate-pending-state", fn);
+    return this.pendingEnded.add(fn);
   }
 
+  /** @returns {Record<string, unknown> | undefined} what Pulsar saves with the pane */
   serialize() {
     return this.serializeWith ? this.serializeWith(this.ui.component.serialize?.() ?? {}) : undefined;
   }
 
+  /**
+   * @param {() => void} fn
+   * @returns {Disposable}
+   */
   onDidDestroy(fn) {
-    return this.events.on("did-destroy", fn);
+    return this.destroyed.add(fn);
   }
 
+  /** @returns {void} */
   destroy() {
     this.themes.dispose();
     this.ui.destroy();
     this.onDestroyed?.();
     this.element.remove();
-    this.events.emit("did-destroy");
-    this.events.clear();
+    this.destroyed.emit();
+    for (const list of [this.titleChanged, this.pendingEnded, this.destroyed]) list.clear();
   }
 }

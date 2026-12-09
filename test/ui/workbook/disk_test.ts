@@ -96,3 +96,97 @@ Deno.test("writeDoc writes a symlinked workbook through to its file", async () =
   assert(Deno.lstatSync(link).isSymlink, "the link is still a link");
   assertEquals(Deno.readTextFileSync(doc), "# A\nvia link\n");
 });
+
+// --- Templates ---------------------------------------------------------------------------------
+
+const TEMPLATE = `---
+template: true
+name: "{{customer}}"
+inputs:
+  - id: customer
+    label: Customer
+    required: true
+---
+
+# {{customer}}
+`;
+const NOW = new Date(2026, 11, 6, 9, 5);
+
+/** A project with a template in `templates/`, whose front matter also holds `extra`. */
+function withTemplate(extra = "") {
+  const { root } = project();
+  Deno.mkdirSync(`${root}/templates`);
+  const template = `${root}/templates/new-customer.workbook.md`;
+  Deno.writeTextFileSync(template, TEMPLATE.replace("template: true\n", `template: true\n${extra}`));
+  return { root, template };
+}
+
+Deno.test("createWorkbook writes the workbook, its data folder and inputs.json, and only reads the template", () => {
+  const { root, template } = withTemplate();
+  const before = Deno.readTextFileSync(template);
+  const made = disk.createWorkbook(root, template, { customer: "Acme" }, NOW);
+  assertEquals(made, { ok: true, path: `${root}/templates/Acme.workbook.md` });
+  const text = Deno.readTextFileSync(`${root}/templates/Acme.workbook.md`);
+  assertStringIncludes(text, "# Acme\n");
+  assertStringIncludes(text, 'from: "new-customer.workbook.md"');
+  assertStringIncludes(text, `from-hash: "${disk.hashOf(before)}"`);
+  assertEquals(JSON.parse(Deno.readTextFileSync(`${root}/templates/Acme/inputs.json`)), { customer: "Acme" });
+  assertEquals(Deno.readTextFileSync(template), before, "the template is as it was, byte for byte");
+});
+
+Deno.test("createWorkbook takes the first free name: the name, then -2, -3", () => {
+  const { root, template } = withTemplate();
+  const names = [1, 2, 3].map(() => {
+    const made = disk.createWorkbook(root, template, { customer: "Acme" }, NOW);
+    return made.ok ? made.path.slice(root.length) : made.reason;
+  });
+  assertEquals(names, ["/templates/Acme.workbook.md", "/templates/Acme-2.workbook.md", "/templates/Acme-3.workbook.md"]);
+  // A data folder alone takes a name too, so a workbook never adopts a folder that isn't its own.
+  Deno.mkdirSync(`${root}/templates/Beta`);
+  const beta = disk.createWorkbook(root, template, { customer: "Beta" }, NOW);
+  assertEquals(beta, { ok: true, path: `${root}/templates/Beta-2.workbook.md` });
+});
+
+Deno.test("freeName skips what a file or a folder has taken, whatever its case", () => {
+  assertEquals(disk.freeName("Acme", []), "Acme");
+  assertEquals(disk.freeName("Acme", ["Acme.workbook.md", "Acme"]), "Acme-2");
+  assertEquals(disk.freeName("Acme", ["Acme"]), "Acme-2", "a data folder alone");
+  assertEquals(disk.freeName("Acme", ["Acme.workbook.md", "Acme-2", "Acme-4.workbook.md"]), "Acme-3", "the first gap");
+  assertEquals(disk.freeName("Acme", ["acme.WORKBOOK.md"]), "Acme-2", "a disk that ignores case would call it the same file");
+  assertEquals(disk.freeName("Acme", ["Acme.md", "Acme.workbook.md.bak", "Acme-2x"]), "Acme", "other names don't count");
+});
+
+Deno.test("createWorkbook puts the workbook in the template's folder:, which must stay in the project", () => {
+  const inside = withTemplate("folder: ../customers/new\n");
+  const made = disk.createWorkbook(inside.root, inside.template, { customer: "Acme" }, NOW);
+  assertEquals(made, { ok: true, path: `${inside.root}/customers/new/Acme.workbook.md` });
+  assertStringIncludes(
+    Deno.readTextFileSync(`${inside.root}/customers/new/Acme.workbook.md`),
+    'from: "../../templates/new-customer.workbook.md"',
+    "the template, from where the workbook is",
+  );
+
+  const outside = withTemplate("folder: ../../elsewhere\n");
+  const refused = disk.createWorkbook(outside.root, outside.template, { customer: "Acme" }, NOW);
+  assert(!refused.ok);
+  assertStringIncludes(refused.reason, "is outside this project");
+});
+
+Deno.test("createWorkbook passes on why the answers were refused, and makes nothing", () => {
+  const { root, template } = withTemplate();
+  assertEquals(disk.createWorkbook(root, template, {}, NOW), { ok: false, reason: "Customer is required." });
+  assertEquals([...Deno.readDirSync(`${root}/templates`)].map((e) => e.name), ["new-customer.workbook.md"]);
+});
+
+Deno.test("findTemplates finds a project's templates, and skips plain workbooks, node_modules, .git and links", async () => {
+  const { root, template } = withTemplate();
+  for (const dir of ["node_modules/pkg", ".git", "deep/er"]) Deno.mkdirSync(`${root}/${dir}`, { recursive: true });
+  for (const file of ["node_modules/pkg/t.workbook.md", ".git/t.workbook.md", "deep/er/t.workbook.md", "deep/notes.md"]) {
+    Deno.writeTextFileSync(`${root}/${file}`, TEMPLATE);
+  }
+  const linked = await new Deno.Command("ln", { args: ["-s", `${root}/deep`, `${root}/link`] }).output();
+  assert(linked.success);
+  // jobs/a.workbook.md, from project(), is a plain workbook.
+  assertEquals(await disk.findTemplates([root]), [`${root}/deep/er/t.workbook.md`, template]);
+  assertEquals(await disk.findTemplates([`${root}/missing`]), []);
+});

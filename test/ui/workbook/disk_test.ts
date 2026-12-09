@@ -128,8 +128,8 @@ Deno.test("createWorkbook writes the workbook, its data folder and inputs.json, 
   assertEquals(made, { ok: true, path: `${root}/templates/Acme.workbook.md` });
   const text = Deno.readTextFileSync(`${root}/templates/Acme.workbook.md`);
   assertStringIncludes(text, "# Acme\n");
-  assertStringIncludes(text, 'from: "new-customer.workbook.md"');
-  assertStringIncludes(text, `from-hash: "${disk.hashOf(before)}"`);
+  assertStringIncludes(text, "from: new-customer.workbook.md\n");
+  assertStringIncludes(text, `from-hash: ${disk.hashOf(before)}\n`);
   assertEquals(JSON.parse(Deno.readTextFileSync(`${root}/templates/Acme/inputs.json`)), { customer: "Acme" });
   assertEquals(Deno.readTextFileSync(template), before, "the template is as it was, byte for byte");
 });
@@ -162,7 +162,7 @@ Deno.test("createWorkbook puts the workbook in the template's folder:, which mus
   assertEquals(made, { ok: true, path: `${inside.root}/customers/new/Acme.workbook.md` });
   assertStringIncludes(
     Deno.readTextFileSync(`${inside.root}/customers/new/Acme.workbook.md`),
-    'from: "../../templates/new-customer.workbook.md"',
+    "from: ../../templates/new-customer.workbook.md\n",
     "the template, from where the workbook is",
   );
 

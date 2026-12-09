@@ -1,9 +1,13 @@
-// Points a built stylesheet at a shadow root: rules on :root, html or body (Tailwind's theme
-// variables, Skeleton's base styles) move to :host, since a shadow root has no document root.
+// Points a built stylesheet at a shadow root. Two things differ there from a document:
+// - It has no document root, so rules on :root, html or body (Tailwind's theme variables,
+//   Skeleton's base styles) move to :host.
+// - It ignores @property, which is how Tailwind gives its own variables their starting values
+//   (a border's style, a ring's and a shadow's parts). Without them `border` draws no border and
+//   a ring or shadow draws nothing. Tailwind also writes those values as plain declarations for
+//   browsers without @property, behind an @supports test in its `properties` layer; here that
+//   test is dropped, so they always apply.
 // Everything else is left as it is.
 // Usage: deno run --allow-read=<file> --allow-write=<file> host-css.ts <file.css>
-const [file] = Deno.args;
-if (!file) throw new Error("usage: host-css.ts <file.css>");
 
 /** A rule's prelude and block, or a statement (no block) ending in ";". */
 interface Node {
@@ -14,6 +18,7 @@ interface Node {
 const COMMENTS = /\/\*[\s\S]*?\*\//g;
 const GROUP = /^@(layer|media|supports|container)\b/;
 const DOCUMENT_ROOT = /^(:root|html|body)(?![\w-])/;
+const PROPERTIES_LAYER = /^@layer properties\b/;
 
 /** Where a run of text ends: at `stop` outside strings and comments, or the end of the text. */
 function scan(text: string, from: number, stop: (c: string, depth: number) => boolean): number {
@@ -75,9 +80,15 @@ function selectors(prelude: string): string[] {
   return out;
 }
 
+/** The rules of Tailwind's `properties` layer with each @supports test dropped and its rules kept. */
+function unconditional(nodes: Node[]): Node[] {
+  return nodes.flatMap((node) => (node.body !== null && node.prelude.startsWith("@supports") ? split(node.body) : [node]));
+}
+
 function toHost(nodes: Node[]): string {
   return nodes.map(({ prelude, body }) => {
     if (body === null) return `${prelude};`;
+    if (PROPERTIES_LAYER.test(prelude)) return `${prelude} {\n${toHost(unconditional(split(body)))}\n}`;
     if (GROUP.test(prelude)) return `${prelude} {\n${toHost(split(body))}\n}`;
     if (prelude.startsWith("@")) return `${prelude} {${body}}`;
     const list = [...new Set(selectors(prelude).map((s) => s.replace(DOCUMENT_ROOT, ":host")))];
@@ -85,4 +96,13 @@ function toHost(nodes: Node[]): string {
   }).join("\n");
 }
 
-Deno.writeTextFileSync(file, toHost(split(Deno.readTextFileSync(file))) + "\n");
+/** A built stylesheet's text, pointed at a shadow root. */
+export function hostCss(css: string): string {
+  return toHost(split(css)) + "\n";
+}
+
+if (import.meta.main) {
+  const [file] = Deno.args;
+  if (!file) throw new Error("usage: host-css.ts <file.css>");
+  Deno.writeTextFileSync(file, hostCss(Deno.readTextFileSync(file)));
+}

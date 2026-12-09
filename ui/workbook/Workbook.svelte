@@ -3,7 +3,8 @@
   // rows are open, the scroll position, and the message being written. The service (service.ts)
   // does everything that needs Node or Pulsar, and every action it takes writes the workbook,
   // whose change brings the next model here. The document is drawn by the shared Markdown
-  // component, with each of the workbook's own blocks (Block.svelte) in place of its placeholder.
+  // component from the tree the service parsed, with each of the workbook's own blocks
+  // (Block.svelte) where that block is in the file.
   //
   // A template (a workbook new ones are made from) shows its New Workbook form at the top and
   // takes nothing: no runs, ticks or messages. A workbook made from one says so at the top, and
@@ -129,7 +130,7 @@
           </p>
         {/if}
         <div class="markdown">
-          <Markdown md={model.markdown} {onLink} tasks={model.tasks} {onTask} inserts={{ nonce: model.nonce, component: Block }} />
+          <Markdown tree={model.tree} {onLink} tasks={model.tasks} {onTask} inserts={{ at: model.blockStarts, component: Block }} />
         </div>
       {/if}
     </div>

@@ -7,7 +7,6 @@
 //
 // Pulsar, the run manager and the package's run text and permission parsing are passed in
 // (ServiceDeps), so this is typed against just what it uses and tested with stand-ins.
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { classifyLink } from "../common/core.ts";
@@ -22,7 +21,7 @@ import {
   resolveInProject,
   writeDoc,
 } from "./disk.ts";
-import * as format from "./format.ts";
+import * as format from "./format/index.ts";
 import { can, next } from "./run-machine.ts";
 import * as signatures from "./signatures.ts";
 import type { Block, BlockAttrs, Doc } from "./types/format.ts";
@@ -427,15 +426,14 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
     }
     const template = format.templateOf(doc);
     const ctx: DrawContext = { outputs, watch, newestThread, template: template !== null };
-    const nonce = crypto.randomBytes(8).toString("hex");
     return {
       model: {
         title: doc.title || title,
         warnings: [...doc.warnings, ...(template?.problems ?? []).map((problem) => `template: ${problem}`)],
         locked: isLocked,
         tasks: doc.tasks.map((t) => t.checked),
-        markdown: format.renderSource(text, doc, nonce),
-        nonce,
+        tree: doc.tree,
+        blockStarts: doc.blocks.map((b) => b.start),
         blocks: doc.blocks.map((b, i) => blockModel(filePath, b, i, ctx)),
         template: template && {
           inputs: template.inputs.map(({ id, label, required, choices, default: preset }) => ({
@@ -655,9 +653,7 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
     // Back to idle however the write ends, a throw included (the signing key is read here).
     let written = false;
     try {
-      const body = format.capOutput(
-        record ? deps.runText(record) : refusal.record?.output || failure || "The run didn't start.",
-      );
+      const said = record ? deps.runText(record) : refusal.record?.output || failure || "The run didn't start.";
       const attrs: BlockAttrs = {
         script: encodeURI(block.path),
         hash: script.hash,
@@ -666,10 +662,11 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
         ms: record?.endedAt ? String(record.endedAt - record.startedAt) : undefined,
         result: record && record.result !== undefined ? "1" : undefined,
       };
-      written = write(
-        filePath,
-        (now) => format.setOutput(now, stepId, signedBlock("output", stepId, attrs, body)),
-      );
+      written = write(filePath, (now) => {
+        // Kept to the workbook's own limit, as its front matter says it now.
+        const body = format.capOutput(said, format.parseDoc(now).outputLimit);
+        return format.setOutput(now, stepId, signedBlock("output", stepId, attrs, body));
+      });
     } finally {
       // The card's questions and notices go with the run: the output holds what it told.
       const run = live.get(k);

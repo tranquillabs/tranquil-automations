@@ -1,5 +1,6 @@
-// Two steps on the HTML tree built from Markdown, run after the sanitizer (Markdown.svelte). Plain
-// functions over the tree, with no packages of their own, so they're tested directly.
+// Steps in the pipeline that draws Markdown (Markdown.svelte): one that gives the pipeline a tree
+// parsed earlier, and two on the HTML tree built from it, run after the sanitizer. Plain
+// functions, with no packages of their own, so they're tested directly.
 import type { HastElement, HastNode } from "../types/hast.ts";
 
 type Transformer = (tree: HastNode) => void;
@@ -7,6 +8,15 @@ type Transformer = (tree: HastNode) => void;
 function walk(node: HastNode, visit: (node: HastNode) => void): void {
   visit(node);
   if ("children" in node && node.children) { for (const child of node.children) walk(child, visit); }
+}
+
+/**
+ * Makes the pipeline draw `tree`, a Markdown syntax tree parsed earlier (parse.ts), in place of
+ * parsing text itself: unified takes its parser from `this.parser`, and this one returns the
+ * tree whatever text it is given. So what is drawn is what was read (ADR-0033).
+ */
+export function useTree(this: { parser?: unknown }, tree: unknown): void {
+  this.parser = () => tree;
 }
 
 /**
@@ -25,28 +35,20 @@ export function numberTasks(): Transformer {
 }
 
 /**
- * Replaces each paragraph whose only text is a placeholder `WB<nonce>N<index>` with a
- * `tq-insert` element carrying that index, which the renderer draws with the caller's component.
- * The nonce is new on every render, so text in the document can't pose as a placeholder.
+ * Replaces the top-level element that starts at each of `starts` (offsets into the text the
+ * tree was parsed from) with a `tq-insert` element carrying that offset's index, which the
+ * renderer draws with the caller's component. An element is found by where it is, which only
+ * the parse decides, so nothing written in the document can pose as one.
  */
-export function insertsAt(nonce: string): Transformer {
-  const placeholder = new RegExp(`^WB${nonce}N(\\d+)$`);
+export function insertsAt(starts: readonly number[]): Transformer {
   return (tree) => {
-    walk(tree, (node) => {
-      if (!("children" in node) || !node.children) return;
-      node.children = node.children.map((child) => {
-        if (child.type !== "element" || child.tagName !== "p" || child.children.length !== 1) return child;
-        const [only] = child.children;
-        const m = only.type === "text" ? placeholder.exec(only.value.trim()) : null;
-        if (!m) return child;
-        const insert: HastElement = {
-          type: "element",
-          tagName: "tq-insert",
-          properties: { index: Number(m[1]) },
-          children: [],
-        };
-        return insert;
-      });
+    if (!("children" in tree) || !tree.children) return;
+    tree.children = tree.children.map((child) => {
+      const at = child.type === "element" ? child.position?.start.offset : undefined;
+      const index = at === undefined ? -1 : starts.indexOf(at);
+      if (index < 0) return child;
+      const insert: HastElement = { type: "element", tagName: "tq-insert", properties: { index }, children: [] };
+      return insert;
     });
   };
 }

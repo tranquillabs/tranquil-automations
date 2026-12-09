@@ -1,6 +1,7 @@
 // What the workbook service (../service.ts) is given, and the models it hands the view. Types
 // only. The service gets Pulsar and the rest of the package passed in (ServiceDeps), so it is
 // typed against just the parts it uses and can be tested with stand-ins.
+import type { Root } from "mdast";
 import type { ActivePhase } from "./run-machine.ts";
 import type { RunState } from "tranquil-automations/types/run-manager.ts";
 import type { NoticeLevel, Question, RunPrompts } from "tranquil-automations/types/run-prompts.ts";
@@ -279,9 +280,10 @@ export type WorkbookModel =
     locked: boolean;
     /** Each task's checked state, in document order. */
     tasks: boolean[];
-    /** The body as Markdown, each block a paragraph holding `WB<nonce>N<index>`. */
-    markdown: string;
-    nonce: string;
+    /** The workbook's Markdown as the syntax tree it was parsed into once; the view draws it. */
+    tree: Root;
+    /** Where each block starts in the file, by its index: the view puts the block's card there. */
+    blockStarts: number[];
     /** Every block's model, by its index in the document. */
     blocks: BlockModel[];
     /** The New Workbook form, when this workbook is a template; such a workbook is never written. */

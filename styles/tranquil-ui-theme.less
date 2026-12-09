@@ -85,4 +85,11 @@
   --typo-anchor--color-dark: @text-color-info;
   --radius-base: @component-border-radius;
   --radius-container: @component-border-radius;
+
+  // Skeleton leaves these three to a theme: its own declaration of each refers to itself
+  // (`--default-ring-width: var(--default-ring-width, 1px)`), which is no value at all. Without
+  // them a field's ring, the outline that shows where it is, draws nothing.
+  --default-border-width: 1px;
+  --default-ring-width: 1px;
+  --default-outline-width: 1px;
 }

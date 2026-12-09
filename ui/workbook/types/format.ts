@@ -1,14 +1,16 @@
-// The shapes of the workbook file format (../format.ts, ADR-0030). Types only.
+// The shapes of the workbook file format (../format/, ADR-0030, ADR-0033). Types only.
+import type { Root } from "mdast";
 
 /** The fenced blocks a workbook gives meaning to, named by the first word of the info string. */
 export type BlockKind = "run" | "file" | "output" | "message" | "reply";
 
-/** A front-matter value: a scalar, a flow list (`[a, b]`), or a block list of scalars or one-level maps. */
-export type FrontMatterScalar = string | boolean | string[];
-export type FrontMatterValue = FrontMatterScalar | (FrontMatterScalar | Record<string, FrontMatterScalar>)[];
-export type FrontMatter = Record<string, FrontMatterValue>;
+/**
+ * A workbook's front matter as YAML gave it: any key, any value. Tranquil reads only the keys it
+ * knows (KnownKey), and checks each value where it is read (../format/front-matter.ts).
+ */
+export type FrontMatter = Record<string, unknown>;
 
-/** One of the workbook's own fenced blocks. */
+/** One of the workbook's own fenced blocks: a top-level fence, at column 1, of a known kind. */
 export interface Block {
   kind: BlockKind;
   /** The second word of the info string: a step id on `run` and `output`. */
@@ -22,27 +24,15 @@ export interface Block {
   end: number;
   /** The 1-based line of the opening fence. */
   line: number;
-  /** The opening fence's marker, such as ```` ``` ```` or `~~~~`. */
-  fence: string;
   /** `run` and `file` only: the one path the body holds, or null when it holds none or several. */
   path?: string | null;
   /** `run` only: the id is present, kebab-case and unused before, and the body is one path. */
   stepOk?: boolean;
 }
 
-/** Any other fenced code block. The renderer cuts its info string to one safe word. */
-export interface Fence {
-  marker: string;
-  info: string;
-  /** The 0-based line of the opening fence. */
-  line: number;
-  /** The 0-based line of the closing fence, or null when the block runs to the end of the file. */
-  closeLine: number | null;
-}
-
-/** A GFM task-list item outside code. */
+/** A GFM task-list item: a checkbox the view draws. */
 export interface Task {
-  /** Its position among the workbook's tasks. */
+  /** Its position among the workbook's tasks, in the order the view draws them. */
   index: number;
   /** Its 1-based line. */
   line: number;
@@ -51,16 +41,18 @@ export interface Task {
   offset: number;
 }
 
+/** A workbook, parsed once: the tree the view draws, and what Tranquil reads from it. */
 export interface Doc {
+  /** The Markdown syntax tree. Every position in it is a position in the file. */
+  tree: Root;
   /** Empty when the file has none. */
   frontMatter: FrontMatter;
-  /** The offset where the Markdown after the front matter starts. */
-  bodyStart: number;
   blocks: Block[];
-  fences: Fence[];
   tasks: Task[];
-  /** The first `# ` heading outside code. */
+  /** The first top-level `# ` heading's text. */
   title: string | null;
+  /** How many characters of a step's output are kept in this workbook: its `output-limit:`, or the default. */
+  outputLimit: number;
   warnings: string[];
 }
 
@@ -71,7 +63,7 @@ export type TemplateKey = "template" | "name" | "folder" | "inputs";
 export type OriginKey = "from" | "from-hash";
 
 /** Every front-matter key Tranquil itself reads or writes. It ignores any other. */
-export type KnownKey = TemplateKey | OriginKey | "rules";
+export type KnownKey = TemplateKey | OriginKey | "rules" | "output-limit";
 
 /** The tokens Tranquil fills itself, beside one per input. */
 export type BuiltInToken = "date" | "time";
@@ -133,13 +125,6 @@ export interface Answered {
   input: TemplateInput;
   typed: string;
   answer: string;
-}
-
-/** A top-level key of the front matter with the lines under it, as written. */
-export interface FrontMatterEntry {
-  /** Null for lines before the first key. */
-  key: string | null;
-  lines: string[];
 }
 
 /** Attribute values a block is written with; undefined ones are left out. Values hold no whitespace. */

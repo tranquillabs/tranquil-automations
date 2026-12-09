@@ -22,16 +22,22 @@ const isField = (el) => el instanceof Element && el.matches("input, select, text
  *   - with the class, Tab is `core:focus-next`, which looks for the next `[tabindex]` in the
  *     document and so leaves the shadow root. A Tab pressed in a field stops here, and the
  *     browser's own Tab moves between the fields.
+ * Only fields in the shadow tree count. An element slotted in from outside, such as a Pulsar
+ * text editor, sends its events through here too, and a Pulsar editor takes keys through a
+ * hidden `<input>` of its own: with the class on the host, Pulsar's keymap would hand its
+ * Backspace, Enter and arrows to the browser, and the editor would never see them.
  * @param {HTMLElement} host
  * @param {ShadowRoot} shadow
  * @returns {void}
  */
 function nativeFields(host, shadow) {
-  shadow.addEventListener("focusin", (event) => host.classList.toggle("native-key-bindings", isField(event.target)));
+  /** @param {Event} event */
+  const inField = (event) => isField(event.target) && event.target.getRootNode() === shadow;
+  shadow.addEventListener("focusin", (event) => host.classList.toggle("native-key-bindings", inField(event)));
   shadow.addEventListener("focusout", () => host.classList.remove("native-key-bindings"));
   shadow.addEventListener("keydown", (event) => {
     // A shadow root's listeners are typed for any event, so this says it is a key's.
-    if (event instanceof KeyboardEvent && event.key === "Tab" && isField(event.target)) event.stopPropagation();
+    if (event instanceof KeyboardEvent && event.key === "Tab" && inField(event)) event.stopPropagation();
   });
 }
 

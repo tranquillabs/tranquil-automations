@@ -1,5 +1,5 @@
 <script>
-  // One of the workbook's own blocks, drawn where its placeholder sits in the rendered Markdown
+  // One of the workbook's own blocks, drawn where the block is in the rendered Markdown
   // (the shared Markdown component's `inserts`). It finds its model by index in the workbook's
   // context.
   import { getWorkbookContext } from "./context.js";

@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { WORKBOOK_SUFFIX } from "tranquil-automations/deno/workbook-file.ts";
-import { isTemplate, parseDoc, stampWorkbook, templateOf } from "./format.ts";
+import { isTemplate, parseDoc, stampWorkbook, templateOf } from "./format/index.ts";
 import type { CappedRead, Created, Resolved, Written } from "./types/disk.ts";
 
 export const READ_CAP = 64 * 1024;

@@ -1,20 +1,20 @@
-// The workbook file format (ui/workbook/format.ts, ADR-0030): parsing, and the edits Tranquil makes.
+// The workbook file format (ui/workbook/format/, ADR-0030, ADR-0033): what is read from a
+// workbook's parsed tree, the edits Tranquil makes, and templates.
 import { assert, assertEquals, assertStringIncludes } from "jsr:@std/assert@^1";
 import type { BlockKind } from "tranquil-automations/ui/workbook/types/format.ts";
 import {
   BLOCK_KINDS,
+  DEFAULT_OUTPUT_LIMIT,
   blockText,
   capOutput,
   insertMessage,
   isTemplate,
   parseDoc,
-  placeholder,
-  renderSource,
   setOutput,
   stampWorkbook,
   templateOf,
   toggleTask,
-} from "tranquil-automations/ui/workbook/format.ts";
+} from "tranquil-automations/ui/workbook/format/index.ts";
 
 import { WORKBOOK_SUFFIX, workbookName } from "tranquil-automations/deno/workbook-file.ts";
 
@@ -168,27 +168,70 @@ Deno.test("CRLF line endings parse the same", () => {
   assertEquals(doc.blocks[0].path, "go.ts");
 });
 
-Deno.test("renderSource swaps blocks for placeholders and cuts other fences to one safe word", () => {
-  const text = `---
-urls: []
+Deno.test("front matter is YAML: numbers, quoted text, multi-line values and comments", () => {
+  const doc = parseDoc(`---
+# who this is for
+rules: ~/.tranquil/llm/workbooks.md   # the guide
+count: 3
+quoted: "a: b"
+long: >
+  one
+  two
+nested:
+  deep:
+    - 1
 ---
-Intro
+# T
+`);
+  assertEquals(doc.frontMatter, {
+    rules: "~/.tranquil/llm/workbooks.md",
+    count: 3,
+    quoted: "a: b",
+    long: "one two\n",
+    nested: { deep: [1] },
+  });
+  assertEquals(doc.warnings, []);
+});
 
-${fence}run go
-go.ts
-${fence}
+Deno.test("a mistake in the front matter is reported with its line in the file, and nothing is read from it", () => {
+  const doc = parseDoc("---\nrules: x\nlist: [unclosed\n---\n# T\n");
+  assertEquals(doc.frontMatter, {});
+  assertEquals(doc.warnings.length, 1);
+  assertStringIncludes(doc.warnings[0], "front matter, line 3:");
+  assertEquals(doc.title, "T", "the rest of the workbook still reads");
 
-${fence}"><style>body{display:none}</style>
-code
-${fence}
-`;
+  const list = parseDoc("---\n- a\n- b\n---\n");
+  assertEquals([list.frontMatter, list.warnings], [{}, ['front matter: must be "key: value" lines']]);
+  assertEquals(parseDoc("---\n---\n# T\n").warnings, [], "an empty one is fine");
+});
+
+Deno.test("a workbook sets how much of an output it keeps with output-limit, or takes the default", () => {
+  const limitOf = (frontMatter: string) => {
+    const doc = parseDoc(`---\n${frontMatter}\n---\n# T\n`);
+    return [doc.outputLimit, doc.warnings];
+  };
+  assertEquals(parseDoc("# T\n").outputLimit, DEFAULT_OUTPUT_LIMIT);
+  assertEquals(limitOf("rules: x"), [DEFAULT_OUTPUT_LIMIT, []]);
+  assertEquals(limitOf("output-limit: 2000"), [2000, []]);
+  for (const wrong of ["lots", "0", "-5", "1.5", '"2000"']) {
+    const [limit, warnings] = limitOf(`output-limit: ${wrong}`);
+    assertEquals(limit, DEFAULT_OUTPUT_LIMIT, wrong);
+    assertEquals(warnings, [`output-limit: must be a whole number of characters above zero. Using ${DEFAULT_OUTPUT_LIMIT}.`], wrong);
+  }
+});
+
+Deno.test("a fence inside an HTML block is that block's text, not a workbook block", () => {
+  const doc = parseDoc(`<div>\n${fence}run inside\ninside.ts\n${fence}\n</div>\n\n${fence}run outside\noutside.ts\n${fence}\n`);
+  assertEquals(doc.blocks.map((b) => b.id), ["outside"]);
+});
+
+Deno.test("the tree is the one the view draws, and each block starts where its fence does in it", () => {
+  const text = `---\nrules: x\n---\n# T\n\n${fence}run go\ngo.ts\n${fence}\n\n${fence}ts\ncode\n${fence}\n\n${fence}file\ndata.json\n${fence}\n`;
   const doc = parseDoc(text);
-  const out = renderSource(text, doc, "abc");
-  assert(!out.includes("urls:"), "front matter is dropped");
-  assert(!out.includes("go.ts"), "the block's body is gone");
-  assertStringIncludes(out, `\n${placeholder("abc", 0)}\n`);
-  assert(!out.includes("<style>"), "the fence's info string is cut");
-  assertStringIncludes(out, `${fence}stylebodydisplaynonestyle\ncode`);
+  assertEquals(doc.tree.children.map((node) => node.type), ["yaml", "heading", "code", "code", "code"]);
+  const fences = doc.tree.children.filter((node) => node.type === "code").map((node) => node.position?.start.offset);
+  assertEquals(doc.blocks.map((b) => b.start), [fences[0], fences[2]], "the ordinary code block isn't one");
+  for (const b of doc.blocks) assert(text.slice(b.start, b.end).startsWith(fence) && text.slice(b.start, b.end).endsWith(fence));
 });
 
 // --- Edits Tranquil makes ---
@@ -214,10 +257,12 @@ Deno.test("blockText fences the body longer than any backtick run in it", () => 
   assertEquals(parseDoc(block).blocks[0].body, "a ```` b", "nothing inside closes it");
 });
 
-Deno.test("capOutput keeps the start and the end, and drops control characters", () => {
-  assertEquals(capOutput("a\r\nb\u0007c\td"), "a\nbc\td");
+Deno.test("capOutput keeps a quarter from the start and the rest from the end, and drops control characters", () => {
+  assertEquals(capOutput("a\r\nb\u0007c\td", 16000), "a\nbc\td");
+  assertEquals(capOutput("hello from a workbook step", 20), "hello\n… (6 characters cut) …\na workbook step");
+  assertEquals(capOutput("abc", 1), "\n… (2 characters cut) …\nc", "even the smallest limit keeps the end");
   const long = "s".repeat(4000) + "m".repeat(10) + "e".repeat(12000);
-  const capped = capOutput(long);
+  const capped = capOutput(long, 16000);
   assert(capped.startsWith("s".repeat(4000) + "\n… (10 characters cut) …\n"));
   assert(capped.endsWith("e".repeat(12000)));
 });
@@ -306,10 +351,10 @@ inputs:
   - id: customer
     label: Customer name
     required: true
-  - id: plan
-    label: Plan
-    choices: [basic, pro]
-    default: pro
+  - id: priority
+    label: Priority
+    choices: [low, high]
+    default: high
   - id: note
     label: Note
 owner: ops
@@ -320,7 +365,7 @@ owner: ops
 Made on {{date}} at {{time}}. Left alone: {{unknown}} and {{ customer }}.
 
 ${fence}run read-form
-scripts/{{plan}}/read-form.ts
+scripts/{{priority}}/read-form.ts
 ${fence}
 
 ${fence}ts
@@ -338,7 +383,7 @@ Deno.test("templateOf reads what a template declares, and is null for any other 
     folder: null,
     inputs: [
       { id: "customer", label: "Customer name", required: true, default: "", choices: [] },
-      { id: "plan", label: "Plan", required: false, default: "pro", choices: ["basic", "pro"] },
+      { id: "priority", label: "Priority", required: false, default: "high", choices: ["low", "high"] },
       { id: "note", label: "Note", required: false, default: "", choices: [] },
     ],
     problems: [],
@@ -354,7 +399,7 @@ Deno.test("templateOf says what is wrong with a template's inputs", () => {
   assertStringIncludes(problemsOf("inputs:\n  - id: date\n    label: D"), "a name Tranquil uses itself");
   assertStringIncludes(problemsOf("inputs:\n  - id: owner\n    label: O"), "already a key in this front matter");
   assertStringIncludes(problemsOf("inputs:\n  - id: a\n    label: A\n  - id: a\n    label: B"), '"a" is used twice');
-  assertStringIncludes(problemsOf("inputs:\n  - id: a\n    label: A\n    choices: basic"), "A: choices must be a list");
+  assertStringIncludes(problemsOf("inputs:\n  - id: a\n    label: A\n    choices: low"), "A: choices must be a list");
   assertStringIncludes(
     problemsOf("inputs:\n  - id: a\n    label: A\n    choices: [x, y]\n    default: z"),
     `A: its default, "z", isn't one of its choices`,
@@ -362,11 +407,11 @@ Deno.test("templateOf says what is wrong with a template's inputs", () => {
 });
 
 Deno.test("stampWorkbook fills the tokens everywhere, once, and leaves any other braces alone", () => {
-  const made = stampWorkbook(TEMPLATE, { customer: "Acme {{date}}", plan: "basic", note: "" }, NOW, FROM);
+  const made = stampWorkbook(TEMPLATE, { customer: "Acme {{date}}", priority: "low", note: "" }, NOW, FROM);
   assert(made.ok);
   assertStringIncludes(made.text, "# New customer: Acme {{date}}\n", "an answer holding a token stays as typed");
   assertStringIncludes(made.text, "Made on 2026-12-06 at 09:05. Left alone: {{unknown}} and {{ customer }}.");
-  assertStringIncludes(made.text, "scripts/basic/read-form.ts", "inside a run block");
+  assertStringIncludes(made.text, "scripts/low/read-form.ts", "inside a run block");
   assertStringIncludes(made.text, 'const who = "Acme {{date}}";', "inside any other fence");
 });
 
@@ -380,12 +425,12 @@ Deno.test("stampWorkbook's front matter drops what only a template has, and adds
     from: FROM.path,
     "from-hash": FROM.hash,
     customer: "true", // text, not the boolean
-    plan: "pro", // left out, so its default
+    priority: "high", // left out, so its default
     note: "[a, b]", // text, not a list
   });
   assertEquals(doc.warnings, []);
   assertEquals(isTemplate(doc), false);
-  assertEquals(made.answers, { customer: "true", plan: "pro", note: "[a, b]" });
+  assertEquals(made.answers, { customer: "true", priority: "high", note: "[a, b]" });
   assertEquals(doc.blocks.map((b) => [b.kind, b.id]), [["run", "read-form"]], "the steps are as they were");
 });
 
@@ -407,9 +452,9 @@ Deno.test("stampWorkbook refuses answers the template doesn't allow, a broken te
     return made.ok ? "made" : made.reason;
   };
   assertEquals(reasonOf(TEMPLATE, { customer: "  " }), "Customer name is required.");
-  assertEquals(reasonOf(TEMPLATE, { customer: "Acme", plan: "gold" }), "Plan must be one of: basic, pro.");
+  assertEquals(reasonOf(TEMPLATE, { customer: "Acme", priority: "urgent" }), "Priority must be one of: low, high.");
   assertEquals(reasonOf(TEMPLATE, { customer: "Acme\n```run x" }), "Customer name can't hold a line break.");
-  assertEquals(reasonOf(TEMPLATE.replace("id: plan", "id: time"), { customer: "Acme" }), 'The template has a problem: input id "time" is a name Tranquil uses itself.');
+  assertEquals(reasonOf(TEMPLATE.replace("id: priority", "id: time"), { customer: "Acme" }), 'The template has a problem: input id "time" is a name Tranquil uses itself.');
   assertStringIncludes(reasonOf("# Plain\n", {}), "isn't a template");
 });
 
@@ -418,4 +463,23 @@ Deno.test("stampWorkbook keeps a CRLF template CRLF", () => {
   assert(made.ok);
   assertEquals(made.text.replace(/\r\n/g, "").includes("\n"), false, "no bare LF");
   assertEquals(parseDoc(made.text).frontMatter.customer, "Acme");
+});
+
+Deno.test("stampWorkbook keeps the author's comments, and fills tokens in the values that stay", () => {
+  const template = TEMPLATE
+    .replace("rules: ~/.tranquil/llm/workbooks.md", "# kept as written\nrules: ~/.tranquil/llm/workbooks.md  # the guide")
+    .replace("owner: ops", 'owner: ops\nsubject: "For {{customer}}, {{unknown}}"');
+  const made = stampWorkbook(template, { customer: 'Acme "Ltd": yes' }, NOW, FROM);
+  assert(made.ok);
+  assertStringIncludes(made.text, "# kept as written\nrules: ~/.tranquil/llm/workbooks.md # the guide\n");
+  const doc = parseDoc(made.text);
+  assertEquals(doc.warnings, []);
+  assertEquals(doc.frontMatter.subject, 'For Acme "Ltd": yes, {{unknown}}', "quoted as it needs, and read back whole");
+  assertEquals(doc.frontMatter.customer, 'Acme "Ltd": yes');
+});
+
+Deno.test("a template whose inputs give numbers and booleans reads them as the words a form shows", () => {
+  const doc = parseDoc("---\ntemplate: true\ninputs:\n  - id: seats\n    label: Seats\n    choices: [1, 2, 5]\n    default: 2\n---\n");
+  assertEquals(templateOf(doc)?.inputs, [{ id: "seats", label: "Seats", required: false, default: "2", choices: ["1", "2", "5"] }]);
+  assertEquals(templateOf(doc)?.problems, []);
 });

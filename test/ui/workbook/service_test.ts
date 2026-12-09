@@ -206,12 +206,14 @@ async function stepState(service: ReturnType<typeof setup>["service"], doc: stri
   return (await stepCard(service, doc)).state;
 }
 
-Deno.test("a workbook draws as Markdown with placeholders, and a model per block", async () => {
+Deno.test("a workbook draws as its parsed tree, with a model per block and where each block starts", async () => {
   const { service, doc } = setup();
   const model = await drawn(service, doc);
   assertEquals(model.title, "Try");
   assertEquals(model.blocks.map((b) => b.kind), ["run", "unverified"]);
-  assertStringIncludes(model.markdown, `WB${model.nonce}N0`);
+  assertEquals(model.tree.children.map((node) => node.type), ["heading", "code", "code", "list"]);
+  const fences = model.tree.children.filter((node) => node.type === "code").map((node) => node.position?.start.offset);
+  assertEquals(model.blockStarts, fences, "one start per block, in the blocks' order");
   assertEquals(model.tasks, [false]);
   const run = model.blocks[0];
   assert(run.kind === "run");
@@ -480,9 +482,9 @@ const TEMPLATE = [
   "  - id: customer",
   "    label: Customer",
   "    required: true",
-  "  - id: plan",
-  "    label: Plan",
-  "    choices: [basic, pro]",
+  "  - id: priority",
+  "    label: Priority",
+  "    choices: [low, high]",
   "---",
   "",
   "# {{customer}}",
@@ -509,7 +511,7 @@ Deno.test("a template draws its form, and its steps show what they would run wit
   assertEquals(model.template, {
     inputs: [
       { id: "customer", label: "Customer", required: true, value: "", choices: [] },
-      { id: "plan", label: "Plan", required: false, value: "basic", choices: ["basic", "pro"] },
+      { id: "priority", label: "Priority", required: false, value: "low", choices: ["low", "high"] },
     ],
   });
   assertEquals(model.origin, null);
@@ -529,7 +531,7 @@ Deno.test("a template draws its form, and its steps show what they would run wit
 
 Deno.test("a template with a problem says so where the workbook's other problems show", async () => {
   const { service, template } = withTemplate();
-  Deno.writeTextFileSync(template, TEMPLATE.replace("id: plan", "id: date"));
+  Deno.writeTextFileSync(template, TEMPLATE.replace("id: priority", "id: date"));
   const model = await drawn(service, template);
   assertEquals(model.warnings, ['template: input id "date" is a name Tranquil uses itself']);
   assertEquals(await service.createWorkbook(template, { customer: "Acme" }), 'The template has a problem: input id "date" is a name Tranquil uses itself.');
@@ -537,12 +539,12 @@ Deno.test("a template with a problem says so where the workbook's other problems
 
 Deno.test("the form makes a workbook and opens it, or says why it can't", async () => {
   const { service, template, dir, files } = withTemplate();
-  assertEquals(await service.createWorkbook(template, { customer: "", plan: "pro" }), "Customer is required.");
+  assertEquals(await service.createWorkbook(template, { customer: "", priority: "high" }), "Customer is required.");
   assertEquals(files, [], "nothing was made or opened");
 
-  assertEquals(await service.createWorkbook(template, { customer: "Acme", plan: "pro" }), null);
+  assertEquals(await service.createWorkbook(template, { customer: "Acme", priority: "high" }), null);
   assertEquals(files, [`${dir}/Acme.workbook.md`]);
-  assertEquals(JSON.parse(Deno.readTextFileSync(`${dir}/Acme/inputs.json`)), { customer: "Acme", plan: "pro" });
+  assertEquals(JSON.parse(Deno.readTextFileSync(`${dir}/Acme/inputs.json`)), { customer: "Acme", priority: "high" });
   assertEquals(Deno.readTextFileSync(template), TEMPLATE, "the template is as it was");
   const made = await drawn(service, files[0]);
   assertEquals([made.title, made.template], ["Acme", null], "an ordinary workbook, whose steps run");
@@ -591,4 +593,13 @@ Deno.test("the project's templates are listed by name and by path in the project
   const { service, template } = withTemplate();
   // try.workbook.md, the setup's own, is a plain workbook.
   assertEquals(await service.templates(), [{ path: template, name: "new", relative: "new.workbook.md" }]);
+});
+
+Deno.test("a step's output is kept to the workbook's own output-limit", async () => {
+  const { service, doc } = setup();
+  Deno.writeTextFileSync(doc, "---\noutput-limit: 8\n---\n" + WORKBOOK);
+  await service.runStep(doc, "hello");
+  const written = Deno.readTextFileSync(doc);
+  assertStringIncludes(written, "characters cut) …\n", "the output was longer than 8 characters");
+  assertEquals((await drawn(service, doc)).warnings, []);
 });

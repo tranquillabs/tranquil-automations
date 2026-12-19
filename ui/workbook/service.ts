@@ -736,12 +736,17 @@ export function createWorkbookService(deps: ServiceDeps): WorkbookService {
 
   /** The templates in the project's folders, for Workbook: New to list. */
   async function templates(): Promise<TemplateEntry[]> {
-    const found = await findTemplates(pulsar.project.getPaths());
-    return found.map((file) => ({
-      path: file,
-      name: workbookName(path.basename(file)),
-      relative: pulsar.project.relativizePath(file)[1],
-    }));
+    const roots = pulsar.project.getPaths();
+    const found = await findTemplates(roots);
+    return found.map((file) => {
+      const [root, relative] = pulsar.project.relativizePath(file);
+      return {
+        path: file,
+        name: workbookName(path.basename(file)),
+        // With several project folders open, the folder's name too, as the fuzzy finder shows it.
+        relative: root && roots.length > 1 ? path.join(path.basename(root), relative) : relative,
+      };
+    });
   }
 
   return {

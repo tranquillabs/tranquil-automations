@@ -12,14 +12,23 @@
 /* Dark mode follows the app's UI theme (data-mode on the mount's root), not the operating system. */
 @custom-variant dark (&:where([data-mode="dark"], [data-mode="dark"] *));
 
-/* The one part of Preflight that Tailwind's and Skeleton's sizes depend on: an element's width
-   counts its padding and border. Without it a full-width field is wider than its container by
-   its padding. It reaches only this shadow tree. */
+/* The two parts of Preflight that Tailwind's and Skeleton's classes depend on. They reach only
+   this shadow tree.
+   - An element's width counts its padding and border. Without it a full-width field is wider
+     than its container by its padding.
+   - A button starts plain. Without it every button keeps the browser's raised border, grey
+     background and own font under its classes. */
 @layer base {
   *,
   ::before,
   ::after {
     box-sizing: border-box;
+  }
+  button {
+    border: 0 solid;
+    background-color: transparent;
+    color: inherit;
+    font: inherit;
   }
 }
 

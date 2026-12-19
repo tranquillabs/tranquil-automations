@@ -32784,7 +32784,7 @@ var SveltePane = class {
 };
 // workbook/TemplatePicker.svelte
 var root$8 = /* @__PURE__ */ from_html(`<li><button type="button" data-template-row=""><span class="block font-semibold"> </span> <span class="block text-sm opacity-75"> </span></button></li>`);
-var root_1$7 = /* @__PURE__ */ from_html(`<ul class="mt-2 max-h-80 overflow-y-auto"></ul>`);
+var root_1$7 = /* @__PURE__ */ from_html(`<ul class="mt-2 mb-0 max-h-80 list-none overflow-y-auto p-0"></ul>`);
 var root_2$6 = /* @__PURE__ */ from_html(`<p class="text-surface-700-300 mt-2 text-sm">No template matches.</p>`);
 var root_3$5 = /* @__PURE__ */ from_html(`<div><input class="input" type="text" placeholder="Make a workbook from…"/> <!></div>`);
 function TemplatePicker($$anchor, $$props) {
@@ -40270,31 +40270,25 @@ function createWorkbook(root, templatePath, answers, now) {
 		};
 	}
 }
-/**
-* The templates under `roots` (a project's folders), sorted. Folders are read one at a time
-* without blocking the window. `node_modules` and `.git` are skipped, and links aren't
-* followed, so the search can't loop or leave the project.
-*/
+var isSearched = (entry) => entry.isDirectory() && !SKIPPED_FOLDERS.includes(entry.name);
+var isWorkbook = (entry) => entry.isFile() && entry.name.endsWith(".workbook.md");
+/** Every workbook in `dir` and the folders under it. A folder that can't be read has none. */
+async function workbooksIn(dir) {
+	const entries = await node_fs.default.promises.readdir(dir, { withFileTypes: true }).catch(() => []);
+	const pathOf = (entry) => node_path.default.join(dir, entry.name);
+	const deeper = await Promise.all(entries.filter(isSearched).map(pathOf).map(workbooksIn));
+	return [...entries.filter(isWorkbook).map(pathOf), ...deeper.flat()];
+}
+/** Whether the workbook at `file` is a template. One that can't be read isn't. */
+async function isTemplateFile(file) {
+	return isTemplate(parseDoc(await node_fs.default.promises.readFile(file, "utf8").catch(() => "")));
+}
+/** The templates under `roots` (a project's folders), sorted. */
 async function findTemplates(roots) {
-	const found = [];
-	const pending = [...roots];
-	for (let dir = pending.pop(); dir !== void 0; dir = pending.pop()) {
-		let entries;
-		try {
-			entries = await node_fs.default.promises.readdir(dir, { withFileTypes: true });
-		} catch {
-			continue;
-		}
-		for (const entry of entries) {
-			const full = node_path.default.join(dir, entry.name);
-			if (entry.isDirectory()) {
-				if (!SKIPPED_FOLDERS.includes(entry.name)) pending.push(full);
-			} else if (entry.isFile() && entry.name.endsWith(".workbook.md")) {
-				if (isTemplate(parseDoc(await node_fs.default.promises.readFile(full, "utf8").catch(() => "")))) found.push(full);
-			}
-		}
-	}
-	return found.sort();
+	const found = await Promise.all(roots.map(workbooksIn));
+	const workbooks = [...new Set(found.flat())];
+	const checks = await Promise.all(workbooks.map(isTemplateFile));
+	return workbooks.filter((_, i) => checks[i]).sort();
 }
 // workbook/signatures.ts
 var codeOf = (e) => typeof e === "object" && e !== null && "code" in e ? String(e.code) : void 0;
@@ -41024,11 +41018,15 @@ function createWorkbookService(deps) {
 	}
 	/** The templates in the project's folders, for Workbook: New to list. */
 	async function templates() {
-		return (await findTemplates(pulsar.project.getPaths())).map((file) => ({
-			path: file,
-			name: workbookName(node_path.default.basename(file)),
-			relative: pulsar.project.relativizePath(file)[1]
-		}));
+		const roots = pulsar.project.getPaths();
+		return (await findTemplates(roots)).map((file) => {
+			const [root, relative] = pulsar.project.relativizePath(file);
+			return {
+				path: file,
+				name: workbookName(node_path.default.basename(file)),
+				relative: root && roots.length > 1 ? node_path.default.join(node_path.default.basename(root), relative) : relative
+			};
+		});
 	}
 	return {
 		watchWorkbook,

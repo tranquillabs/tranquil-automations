@@ -210,6 +210,12 @@ pre code, .ec-line code {
 *, :before, :after {
     box-sizing: border-box;
   }
+button {
+    color: inherit;
+    font: inherit;
+    background-color: #0000;
+    border: 0 solid;
+  }
 }
 @layer components {
 .markdown h1 {
@@ -671,6 +677,9 @@ pre code, .ec-line code {
 .input[type="color"]::-moz-color-swatch {
     border: none;
   }
+.mb-0 {
+    margin-bottom: 0;
+  }
 .mb-1 {
     margin-bottom: var(--spacing);
   }
@@ -856,6 +865,9 @@ pre code, .ec-line code {
 .list-disc {
     list-style-type: disc;
   }
+.list-none {
+    list-style-type: none;
+  }
 .flex-wrap {
     flex-wrap: wrap;
   }
@@ -954,6 +966,9 @@ pre code, .ec-line code {
 .preset-tonal-warning {
     background-color: var(--color-warning-50-950);
     color: var(--color-warning-950-50);
+  }
+.p-0 {
+    padding: 0;
   }
 .p-3 {
     padding: calc(var(--spacing) * 3);

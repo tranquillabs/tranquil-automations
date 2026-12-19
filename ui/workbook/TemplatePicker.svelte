@@ -41,7 +41,7 @@
     {onkeydown}
   />
   {#if shown.length}
-    <ul class="mt-2 max-h-80 overflow-y-auto">
+    <ul class="mt-2 mb-0 max-h-80 list-none overflow-y-auto p-0">
       {#each shown as template, index (template.path)}
         <li>
           <!-- mousedown is stopped so the field keeps focus, and the click arrives before any focus loss -->

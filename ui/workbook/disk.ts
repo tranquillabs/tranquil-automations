@@ -187,30 +187,28 @@ export function createWorkbook(
   }
 }
 
-/**
- * The templates under `roots` (a project's folders), sorted. Folders are read one at a time
- * without blocking the window. `node_modules` and `.git` are skipped, and links aren't
- * followed, so the search can't loop or leave the project.
- */
+// A link is neither a directory nor a file here, so a search can't loop or leave the project.
+const isSearched = (entry: fs.Dirent) => entry.isDirectory() && !SKIPPED_FOLDERS.includes(entry.name);
+const isWorkbook = (entry: fs.Dirent) => entry.isFile() && entry.name.endsWith(WORKBOOK_SUFFIX);
+
+/** Every workbook in `dir` and the folders under it. A folder that can't be read has none. */
+async function workbooksIn(dir: string): Promise<string[]> {
+  const entries = await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => []);
+  const pathOf = (entry: fs.Dirent) => path.join(dir, entry.name);
+  const deeper = await Promise.all(entries.filter(isSearched).map(pathOf).map(workbooksIn));
+  return [...entries.filter(isWorkbook).map(pathOf), ...deeper.flat()];
+}
+
+/** Whether the workbook at `file` is a template. One that can't be read isn't. */
+async function isTemplateFile(file: string): Promise<boolean> {
+  const text = await fs.promises.readFile(file, "utf8").catch(() => "");
+  return isTemplate(parseDoc(text));
+}
+
+/** The templates under `roots` (a project's folders), sorted. */
 export async function findTemplates(roots: readonly string[]): Promise<string[]> {
-  const found: string[] = [];
-  const pending = [...roots];
-  for (let dir = pending.pop(); dir !== undefined; dir = pending.pop()) {
-    let entries: fs.Dirent[];
-    try {
-      entries = await fs.promises.readdir(dir, { withFileTypes: true });
-    } catch {
-      continue; // a folder that can't be read holds no templates to offer
-    }
-    for (const entry of entries) {
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (!SKIPPED_FOLDERS.includes(entry.name)) pending.push(full);
-      } else if (entry.isFile() && entry.name.endsWith(WORKBOOK_SUFFIX)) {
-        const text = await fs.promises.readFile(full, "utf8").catch(() => "");
-        if (isTemplate(parseDoc(text))) found.push(full);
-      }
-    }
-  }
-  return found.sort();
+  const found = await Promise.all(roots.map(workbooksIn));
+  const workbooks = [...new Set(found.flat())]; // once each, when one root is inside another
+  const checks = await Promise.all(workbooks.map(isTemplateFile));
+  return workbooks.filter((_, i) => checks[i]).sort();
 }

@@ -189,4 +189,6 @@ Deno.test("findTemplates finds a project's templates, and skips plain workbooks,
   // jobs/a.workbook.md, from project(), is a plain workbook.
   assertEquals(await disk.findTemplates([root]), [`${root}/deep/er/t.workbook.md`, template]);
   assertEquals(await disk.findTemplates([`${root}/missing`]), []);
+  // A project folder inside another one: its templates are listed once.
+  assertEquals(await disk.findTemplates([root, `${root}/deep`]), [`${root}/deep/er/t.workbook.md`, template]);
 });

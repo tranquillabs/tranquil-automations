@@ -266,7 +266,7 @@ export interface TemplateEntry {
   path: string;
   /** Its file name without the workbook ending. */
   name: string;
-  /** Its path within the project. */
+  /** Its path in its project folder, starting with that folder's name when several are open. */
   relative: string;
 }
 

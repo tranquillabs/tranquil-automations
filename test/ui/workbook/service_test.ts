@@ -84,6 +84,8 @@ interface SetupOptions {
   permissions?: string;
   /** The step's run block info string, after `run hello`. */
   runInfo?: string;
+  /** The project's folders, inside the setup's own; that one alone when left out. */
+  roots?: string[];
 }
 
 /** A workbook, its script and a service with stand-ins. `showRight(url)` puts a browser tab on `url` to the workbook's right (null: none). */
@@ -101,9 +103,11 @@ function setup(options: SetupOptions = {}) {
     isModified: () => Boolean(options.modified),
     onDidChangeModified: () => ({ dispose() {} }),
   };
+  const roots = options.roots?.map((name) => `${dir}/${name}`) ?? [dir];
+  const rootOf = (p: string) => roots.find((root) => p.startsWith(`${root}/`)) ?? dir;
   const pulsar: PulsarLike = {
     getConfigDirPath: () => dir,
-    project: { relativizePath: (p) => [dir, p.slice(dir.length + 1)], getPaths: () => [dir] },
+    project: { relativizePath: (p) => [rootOf(p), p.slice(rootOf(p).length + 1)], getPaths: () => roots },
     workspace: {
       getTextEditors: () => [editor],
       observeTextEditors: (fn) => {
@@ -593,6 +597,15 @@ Deno.test("the project's templates are listed by name and by path in the project
   const { service, template } = withTemplate();
   // try.workbook.md, the setup's own, is a plain workbook.
   assertEquals(await service.templates(), [{ path: template, name: "new", relative: "new.workbook.md" }]);
+});
+
+Deno.test("with several project folders open, each template's path starts with its folder's name", async () => {
+  const { service, dir } = setup({ roots: ["mine", "theirs"] });
+  for (const root of ["mine", "theirs"]) {
+    Deno.mkdirSync(`${dir}/${root}`);
+    Deno.writeTextFileSync(`${dir}/${root}/new.workbook.md`, TEMPLATE);
+  }
+  assertEquals((await service.templates()).map((t) => t.relative), ["mine/new.workbook.md", "theirs/new.workbook.md"]);
 });
 
 Deno.test("a step's output is kept to the workbook's own output-limit", async () => {
